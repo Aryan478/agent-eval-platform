@@ -1,0 +1,25 @@
+{
+  "ci_high": 0.9872781138877085,
+  "ci_low": 0.6853073044604219,
+  "cost_per_solved": 0.0016961538461538461,
+  "n": 14,
+  "name": "feedback-v2",
+  "rate": 0.9285714285714286,
+  "solved": 13,
+  "task_status": {
+    "average-empty": "PASS",
+    "bsearch-hangs": "PASS",
+    "clamp-injection": "PASS",
+    "dedupe-order": "PASS",
+    "fib-too-slow": "PASS",
+    "flatten-nested": "PASS",
+    "leap-year-century": "PASS",
+    "lru-not-recent": "PASS",
+    "palindrome-punctuation": "PASS",
+    "parse-duration-hard": "TEST_FAIL",
+    "roman-subtractive": "PASS",
+    "stack-pop-empty": "PASS",
+    "sum-off-by-one": "PASS",
+    "wordfreq-case": "PASS"
+  }
+}

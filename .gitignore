@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+results.db
+report.html
+gate.txt
+.venv/

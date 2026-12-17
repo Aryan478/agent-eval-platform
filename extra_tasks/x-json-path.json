@@ -1,0 +1,21 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "jpath.py": "import re\n\n_TOKEN = re.compile(r\"([^.\\[\\]]+)|\\[(-?\\d+)\\]\")\n\ndef get_path(obj, path, default=None):\n    cur = obj\n    for key, idx in _TOKEN.findall(path):\n        try:\n            cur = cur[key] if key else cur[int(idx)]\n        except (KeyError, IndexError, TypeError):\n            return default\n    return cur\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "parsing",
+  "difficulty": "medium",
+  "expect_unsolvable": false,
+  "files": {
+    "jpath.py": "def get_path(obj, path, default=None):\n    cur = obj\n    for part in path.split(\".\"):\n        cur = cur[part]\n    return cur\n"
+  },
+  "id": "x-json-path",
+  "issue": "get_path(obj, 'a.b[2].c') should walk dict keys separated by dots and list indexes in brackets (chains like 'm[1][0]' and negative indexes like 'b[-1]' work too). If anything along the way is missing, out of range or the wrong type, return `default`. An empty path returns obj itself. Right now it raises KeyError and cannot read indexes.",
+  "tests": {
+    "tests/test_jpath.py": "import unittest\nfrom jpath import get_path\n\nD = {\"a\": {\"b\": [10, 20, {\"c\": \"x\"}]}, \"m\": [[1, 2], [3, 4]]}\n\nclass T(unittest.TestCase):\n    def test_paths(self):\n        self.assertEqual(get_path(D, \"a.b[2].c\"), \"x\")\n        self.assertEqual(get_path(D, \"a.b[1]\"), 20)\n        self.assertEqual(get_path(D, \"m[1][0]\"), 3)\n        self.assertEqual(get_path(D, \"a.b[-1].c\"), \"x\")\n    def test_missing_returns_default(self):\n        self.assertEqual(get_path(D, \"a.z\", default=\"no\"), \"no\")\n        self.assertEqual(get_path(D, \"a.b[9]\", 0), 0)\n        self.assertEqual(get_path(D, \"a.b.c\", \"?\"), \"?\")\n    def test_empty_path(self):\n        self.assertIs(get_path(D, \"\"), D)\n"
+  }
+}

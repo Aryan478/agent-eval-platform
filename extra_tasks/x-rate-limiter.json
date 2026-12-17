@@ -1,0 +1,21 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "limiter.py": "class RateLimiter:\n    def __init__(self, limit, window, clock):\n        self.limit, self.window, self.clock = limit, window, clock\n        self.calls = []\n\n    def allow(self):\n        now = self.clock()\n        self.calls = [t for t in self.calls if now - t < self.window]\n        if len(self.calls) >= self.limit:\n            return False\n        self.calls.append(now)\n        return True\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "logic",
+  "difficulty": "medium",
+  "expect_unsolvable": false,
+  "files": {
+    "limiter.py": "class RateLimiter:\n    def __init__(self, limit, window, clock):\n        self.limit, self.window, self.clock = limit, window, clock\n        self.calls = []\n\n    def allow(self):\n        now = self.clock()\n        self.calls = [t for t in self.calls if now - t <= self.window]\n        if len(self.calls) > self.limit:\n            return False\n        self.calls.append(now)\n        return True\n"
+  },
+  "id": "x-rate-limiter",
+  "issue": "RateLimiter(limit=3, window=10, clock) lets a 4th call through inside the window, and a call made exactly `window` seconds after an earlier one is still counted against the limit. At most `limit` calls may be allowed in any `window`-second span; a call that is exactly `window` seconds old has expired. Rejected calls must not be recorded.",
+  "tests": {
+    "tests/test_limiter.py": "import unittest\nfrom limiter import RateLimiter\n\nclass Clock:\n    def __init__(self):\n        self.t = 0.0\n    def __call__(self):\n        return self.t\n\nclass T(unittest.TestCase):\n    def test_limit_enforced(self):\n        c = Clock(); r = RateLimiter(3, 10, c)\n        self.assertTrue(r.allow()); c.t = 1\n        self.assertTrue(r.allow()); c.t = 2\n        self.assertTrue(r.allow()); c.t = 3\n        self.assertFalse(r.allow())\n    def test_exact_window_expires(self):\n        c = Clock(); r = RateLimiter(3, 10, c)\n        for t in (0, 1, 2):\n            c.t = t; self.assertTrue(r.allow())\n        c.t = 3; self.assertFalse(r.allow())\n        c.t = 10; self.assertTrue(r.allow())\n    def test_rejected_not_recorded(self):\n        c = Clock(); r = RateLimiter(2, 10, c)\n        c.t = 0; self.assertTrue(r.allow())\n        c.t = 1; self.assertTrue(r.allow())\n        c.t = 2; self.assertFalse(r.allow())\n        c.t = 3; self.assertFalse(r.allow())\n        c.t = 10; self.assertTrue(r.allow())\n        c.t = 10.5; self.assertFalse(r.allow())\n"
+  }
+}

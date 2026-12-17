@@ -153,7 +153,8 @@ def build_parser():
     p.add_argument("--db", default="results.db")
     p.add_argument("--tasks-dir", default=None, help="extra directory of task JSON files")
     p.add_argument("--no-builtin", action="store_true")
-    p.add_argument("--only", nargs="*", help="restrict to these task ids")
+    p.add_argument("--only", action="append", default=None,
+                   help="restrict to a task id (repeat the flag for several)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("tasks").set_defaults(fn=cmd_tasks)

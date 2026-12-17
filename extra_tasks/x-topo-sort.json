@@ -1,0 +1,21 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "toposort.py": "import heapq\n\ndef topo_sort(graph):\n    nodes = set(graph)\n    for deps in graph.values():\n        nodes.update(deps)\n    indeg = {n: 0 for n in nodes}\n    users = {n: [] for n in nodes}\n    for n, deps in graph.items():\n        for d in set(deps):\n            indeg[n] += 1\n            users[d].append(n)\n    ready = [n for n in nodes if indeg[n] == 0]\n    heapq.heapify(ready)\n    out = []\n    while ready:\n        n = heapq.heappop(ready)\n        out.append(n)\n        for m in users[n]:\n            indeg[m] -= 1\n            if indeg[m] == 0:\n                heapq.heappush(ready, m)\n    if len(out) != len(nodes):\n        raise ValueError(\"cycle detected\")\n    return out\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "graph",
+  "difficulty": "hard",
+  "expect_unsolvable": false,
+  "files": {
+    "toposort.py": "def topo_sort(graph):\n    indeg = {n: 0 for n in graph}\n    for n, deps in graph.items():\n        for d in deps:\n            indeg[n] += 1\n    ready = [n for n, k in indeg.items() if k == 0]\n    out = []\n    while ready:\n        n = ready.pop()\n        out.append(n)\n        for m, deps in graph.items():\n            if n in deps:\n                indeg[m] -= 1\n                if indeg[m] == 0:\n                    ready.append(m)\n    return out\n"
+  },
+  "id": "x-topo-sort",
+  "issue": "topo_sort(graph) takes {node: [dependencies]} and must return nodes so every dependency comes before the nodes that need it. Problems: ties must be broken alphabetically, a dependency that is not itself a key of the dict must still appear in the result, and a dependency cycle must raise ValueError instead of silently returning a partial list.",
+  "tests": {
+    "tests/test_toposort.py": "import unittest\nfrom toposort import topo_sort\n\nclass T(unittest.TestCase):\n    def test_chain(self):\n        g = {\"app\": [\"lib\", \"util\"], \"lib\": [\"util\"], \"util\": []}\n        self.assertEqual(topo_sort(g), [\"util\", \"lib\", \"app\"])\n    def test_alphabetical_ties(self):\n        self.assertEqual(topo_sort({\"b\": [], \"a\": [], \"c\": [\"a\", \"b\"]}), [\"a\", \"b\", \"c\"])\n    def test_undeclared_dependency(self):\n        self.assertEqual(topo_sort({\"app\": [\"libx\"]}), [\"libx\", \"app\"])\n    def test_cycle(self):\n        with self.assertRaises(ValueError):\n            topo_sort({\"a\": [\"b\"], \"b\": [\"a\"]})\n    def test_empty(self):\n        self.assertEqual(topo_sort({}), [])\n"
+  }
+}

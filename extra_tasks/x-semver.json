@@ -1,0 +1,21 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "semver.py": "def _parse(v):\n    v = v.split(\"+\", 1)[0]\n    core, _, pre = v.partition(\"-\")\n    nums = tuple(int(x) for x in core.split(\".\"))\n    return nums, (pre.split(\".\") if pre else None)\n\ndef _cmp(x, y):\n    return (x > y) - (x < y)\n\ndef compare_versions(a, b):\n    na, pa = _parse(a)\n    nb, pb = _parse(b)\n    if na != nb:\n        return _cmp(na, nb)\n    if pa is None and pb is None:\n        return 0\n    if pa is None:\n        return 1\n    if pb is None:\n        return -1\n    for x, y in zip(pa, pb):\n        if x == y:\n            continue\n        xd, yd = x.isdigit(), y.isdigit()\n        if xd and yd:\n            return _cmp(int(x), int(y))\n        if xd:\n            return -1\n        if yd:\n            return 1\n        return _cmp(x, y)\n    return _cmp(len(pa), len(pb))\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "parsing",
+  "difficulty": "hard",
+  "expect_unsolvable": false,
+  "files": {
+    "semver.py": "def compare_versions(a, b):\n    if a < b:\n        return -1\n    if a > b:\n        return 1\n    return 0\n"
+  },
+  "id": "x-semver",
+  "issue": "compare_versions(a, b) must return -1, 0 or 1 following semantic versioning precedence, but it compares plain strings. '1.2.10' must be greater than '1.2.9'. A pre-release ('1.0.0-alpha') is lower than its release ('1.0.0'). Pre-release parts are compared dot by dot: numbers numerically, words alphabetically, a number is lower than a word, and a shorter list is lower when all earlier parts are equal. Build metadata after '+' is ignored.",
+  "tests": {
+    "tests/test_semver.py": "import unittest\nfrom semver import compare_versions as cv\n\nclass T(unittest.TestCase):\n    def test_numeric(self):\n        self.assertEqual(cv(\"1.2.10\", \"1.2.9\"), 1)\n        self.assertEqual(cv(\"2.0.0\", \"1.9.9\"), 1)\n        self.assertEqual(cv(\"1.0.0\", \"1.0.0\"), 0)\n    def test_prerelease_lower_than_release(self):\n        self.assertEqual(cv(\"1.0.0-alpha\", \"1.0.0\"), -1)\n        self.assertEqual(cv(\"1.0.0\", \"1.0.0-rc.1\"), 1)\n    def test_prerelease_ordering(self):\n        self.assertEqual(cv(\"1.0.0-alpha\", \"1.0.0-beta\"), -1)\n        self.assertEqual(cv(\"1.0.0-alpha.1\", \"1.0.0-alpha.beta\"), -1)\n        self.assertEqual(cv(\"1.0.0-beta.2\", \"1.0.0-beta.11\"), -1)\n        self.assertEqual(cv(\"1.0.0-alpha\", \"1.0.0-alpha.1\"), -1)\n    def test_build_metadata_ignored(self):\n        self.assertEqual(cv(\"1.0.0+build5\", \"1.0.0+build9\"), 0)\n"
+  }
+}

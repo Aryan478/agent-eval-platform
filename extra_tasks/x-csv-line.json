@@ -1,0 +1,21 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "csvline.py": "def parse_line(line):\n    line = line.rstrip(\"\\r\\n\")\n    fields, cur, i, in_q = [], [], 0, False\n    while i < len(line):\n        c = line[i]\n        if in_q:\n            if c == '\"':\n                if i + 1 < len(line) and line[i + 1] == '\"':\n                    cur.append('\"')\n                    i += 1\n                else:\n                    in_q = False\n            else:\n                cur.append(c)\n        else:\n            if c == '\"':\n                in_q = True\n            elif c == ',':\n                fields.append(\"\".join(cur))\n                cur = []\n            else:\n                cur.append(c)\n        i += 1\n    fields.append(\"\".join(cur))\n    return fields\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "parsing",
+  "difficulty": "hard",
+  "expect_unsolvable": false,
+  "files": {
+    "csvline.py": "def parse_line(line):\n    return line.split(\",\")\n"
+  },
+  "id": "x-csv-line",
+  "issue": "parse_line splits on every comma, so quoted fields break. It must support double-quoted fields that contain commas, a doubled quote (\"\") inside a quoted field meaning one literal quote, empty fields, and an optional trailing newline that must be ignored. Example: parse_line('a,\"say \"\"hi\"\"\",c') == ['a', 'say \"hi\"', 'c'].",
+  "tests": {
+    "tests/test_csvline.py": "import unittest\nfrom csvline import parse_line\n\nclass T(unittest.TestCase):\n    def test_plain(self):\n        self.assertEqual(parse_line('a,b,c'), ['a', 'b', 'c'])\n    def test_quoted_comma(self):\n        self.assertEqual(parse_line('a,\"b,c\",d'), ['a', 'b,c', 'd'])\n    def test_escaped_quote(self):\n        self.assertEqual(parse_line('a,\"say \"\"hi\"\"\",c'), ['a', 'say \"hi\"', 'c'])\n    def test_empty_fields(self):\n        self.assertEqual(parse_line(',,'), ['', '', ''])\n        self.assertEqual(parse_line('\"\",a'), ['', 'a'])\n    def test_trailing_newline(self):\n        self.assertEqual(parse_line('x,y\\n'), ['x', 'y'])\n        self.assertEqual(parse_line('x\\r\\n'), ['x'])\n"
+  }
+}

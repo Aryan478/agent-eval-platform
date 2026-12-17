@@ -1,0 +1,21 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "ttlcache.py": "class TTLCache:\n    def __init__(self, ttl, clock):\n        self.ttl, self.clock = ttl, clock\n        self.data = {}\n\n    def _purge(self):\n        now = self.clock()\n        for k in [k for k, (_, t) in self.data.items() if now - t >= self.ttl]:\n            del self.data[k]\n\n    def set(self, key, value):\n        self.data[key] = (value, self.clock())\n\n    def get(self, key, default=None):\n        self._purge()\n        if key not in self.data:\n            return default\n        return self.data[key][0]\n\n    def __len__(self):\n        self._purge()\n        return len(self.data)\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "state",
+  "difficulty": "medium",
+  "expect_unsolvable": false,
+  "files": {
+    "ttlcache.py": "class TTLCache:\n    def __init__(self, ttl, clock):\n        self.ttl, self.clock = ttl, clock\n        self.data = {}\n\n    def set(self, key, value):\n        self.data[key] = (value, self.clock())\n\n    def get(self, key, default=None):\n        if key not in self.data:\n            return default\n        value, t = self.data[key]\n        return value\n\n    def __len__(self):\n        return len(self.data)\n"
+  },
+  "id": "x-ttl-cache",
+  "issue": "TTLCache never expires anything. An entry set at time t must be gone once clock() - t >= ttl (exactly ttl seconds counts as expired). get() must return the default for expired keys, len() must count only live entries, and calling set() on an existing key restarts its timer.",
+  "tests": {
+    "tests/test_ttlcache.py": "import unittest\nfrom ttlcache import TTLCache\n\nclass Clock:\n    def __init__(self):\n        self.t = 0.0\n    def __call__(self):\n        return self.t\n\nclass T(unittest.TestCase):\n    def test_expiry_boundary(self):\n        c = Clock(); k = TTLCache(10, c)\n        k.set(\"a\", 1)\n        c.t = 9; self.assertEqual(k.get(\"a\"), 1)\n        c.t = 10; self.assertIsNone(k.get(\"a\"))\n        self.assertEqual(k.get(\"a\", \"gone\"), \"gone\")\n    def test_len_counts_live_only(self):\n        c = Clock(); k = TTLCache(10, c)\n        k.set(\"a\", 1); c.t = 6; k.set(\"b\", 2)\n        self.assertEqual(len(k), 2)\n        c.t = 12\n        self.assertEqual(len(k), 1)\n        c.t = 20\n        self.assertEqual(len(k), 0)\n    def test_set_refreshes_timer(self):\n        c = Clock(); k = TTLCache(10, c)\n        k.set(\"a\", 1); c.t = 8; k.set(\"a\", 2); c.t = 15\n        self.assertEqual(k.get(\"a\"), 2)\n"
+  }
+}

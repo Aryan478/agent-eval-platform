@@ -1,0 +1,26 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "shop/cart.py": "from .pricing import apply_tax\nfrom .discounts import apply_discount\n\nclass Cart:\n    def __init__(self):\n        self.items = []  # (name, unit_price_cents, qty)\n\n    def add(self, name, unit_price_cents, qty=1):\n        self.items.append((name, unit_price_cents, qty))\n\n    def subtotal(self):\n        return sum(p * q for _, p, q in self.items)\n\n    def total(self, discount_percent=0):\n        discounted = apply_discount(self.subtotal(), discount_percent)\n        return apply_tax(discounted)\n",
+        "shop/discounts.py": "def apply_discount(amount_cents, percent):\n    return (amount_cents * (100 - percent) + 50) // 100\n",
+        "shop/pricing.py": "TAX_PERCENT = 10\n\ndef apply_tax(amount_cents):\n    return (amount_cents * (100 + TAX_PERCENT) + 50) // 100\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "multi-file",
+  "difficulty": "hard",
+  "expect_unsolvable": false,
+  "files": {
+    "shop/__init__.py": "",
+    "shop/cart.py": "from .pricing import apply_tax\nfrom .discounts import apply_discount\n\nclass Cart:\n    def __init__(self):\n        self.items = []  # (name, unit_price_cents, qty)\n\n    def add(self, name, unit_price_cents, qty=1):\n        self.items.append((name, unit_price_cents, qty))\n\n    def subtotal(self):\n        return sum(p for _, p, q in self.items)\n\n    def total(self, discount_percent=0):\n        taxed = apply_tax(self.subtotal())\n        return apply_discount(taxed, discount_percent)\n",
+    "shop/discounts.py": "def apply_discount(amount_cents, percent):\n    return round(amount_cents * (1 - percent / 100))\n",
+    "shop/pricing.py": "TAX_RATE = 0.10\n\ndef apply_tax(amount_cents):\n    return round(amount_cents * (1 + TAX_RATE))\n"
+  },
+  "id": "x-shop-cart",
+  "issue": "Cart totals are wrong. A cart with 2 pens at 150 and 1 book at 1250 should total 1705 with no discount and 1535 with a 10% discount. The discount applies BEFORE tax. All amounts are integer cents and rounding is half up: apply_discount(25, 10) == 23 and apply_tax(15) == 17 (tax is 10%).",
+  "tests": {
+    "tests/test_shop.py": "import unittest\nfrom shop.cart import Cart\nfrom shop.pricing import apply_tax\nfrom shop.discounts import apply_discount\n\ndef make():\n    c = Cart()\n    c.add(\"pen\", 150, 2)\n    c.add(\"book\", 1250)\n    return c\n\nclass T(unittest.TestCase):\n    def test_subtotal_uses_quantity(self):\n        self.assertEqual(make().subtotal(), 1550)\n    def test_total_no_discount(self):\n        self.assertEqual(make().total(), 1705)\n    def test_total_with_discount_before_tax(self):\n        self.assertEqual(make().total(10), 1535)\n    def test_half_up_rounding(self):\n        self.assertEqual(apply_discount(25, 10), 23)\n        self.assertEqual(apply_tax(15), 17)\n"
+  }
+}

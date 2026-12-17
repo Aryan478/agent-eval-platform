@@ -1,0 +1,21 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "billing.py": "def split_bill(total_cents, n):\n    if n < 1 or total_cents < 0:\n        raise ValueError(\"invalid input\")\n    base, extra = divmod(total_cents, n)\n    return [base + 1 if i < extra else base for i in range(n)]\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "money",
+  "difficulty": "medium",
+  "expect_unsolvable": false,
+  "files": {
+    "billing.py": "def split_bill(total_cents, n):\n    share = round(total_cents / n)\n    return [share] * n\n"
+  },
+  "id": "x-split-bill",
+  "issue": "split_bill(total_cents, n) must divide an amount of integer cents between n people so the shares add up EXACTLY to the total. When it does not divide evenly, the first (total % n) people pay one cent more. Example: split_bill(100, 3) == [34, 33, 33]. n < 1 or a negative total must raise ValueError.",
+  "tests": {
+    "tests/test_billing.py": "import unittest\nfrom billing import split_bill\n\nclass T(unittest.TestCase):\n    def test_uneven(self):\n        self.assertEqual(split_bill(100, 3), [34, 33, 33])\n        self.assertEqual(split_bill(1, 3), [1, 0, 0])\n    def test_even(self):\n        self.assertEqual(split_bill(10, 5), [2] * 5)\n    def test_always_sums_exactly(self):\n        for total in range(0, 60):\n            for n in range(1, 9):\n                self.assertEqual(sum(split_bill(total, n)), total)\n    def test_invalid(self):\n        with self.assertRaises(ValueError): split_bill(100, 0)\n        with self.assertRaises(ValueError): split_bill(-5, 2)\n"
+  }
+}

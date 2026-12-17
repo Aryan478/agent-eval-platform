@@ -1,0 +1,23 @@
+{
+  "candidates": [
+    {
+      "files": {
+        "bank/transfer.py": "def transfer(src, dst, amount):\n    if src is dst:\n        raise ValueError(\"cannot transfer to the same account\")\n    if amount <= 0:\n        raise ValueError(\"amount must be positive\")\n    src.withdraw(amount)\n    try:\n        dst.deposit(amount)\n    except Exception:\n        src.balance += amount\n        src.history.pop()\n        raise\n"
+      },
+      "label": "reference"
+    }
+  ],
+  "category": "multi-file",
+  "difficulty": "hard",
+  "expect_unsolvable": false,
+  "files": {
+    "bank/__init__.py": "",
+    "bank/accounts.py": "class InsufficientFunds(Exception):\n    pass\n\nclass Account:\n    def __init__(self, owner, balance=0):\n        self.owner = owner\n        self.balance = balance\n        self.history = []\n\n    def withdraw(self, amount):\n        if amount > self.balance:\n            raise InsufficientFunds(self.owner)\n        self.balance -= amount\n        self.history.append((\"withdraw\", amount))\n\n    def deposit(self, amount):\n        if amount <= 0:\n            raise ValueError(\"amount must be positive\")\n        self.balance += amount\n        self.history.append((\"deposit\", amount))\n",
+    "bank/transfer.py": "def transfer(src, dst, amount):\n    src.withdraw(amount)\n    dst.deposit(amount)\n"
+  },
+  "id": "x-bank-transfer",
+  "issue": "transfer(src, dst, amount) is not atomic: when it fails halfway, money disappears or appears. It must be all-or-nothing: if it raises, BOTH accounts must have unchanged balances and unchanged history. It must raise ValueError for an amount <= 0 and for transferring to the same account, and let InsufficientFunds propagate when src cannot cover the amount.",
+  "tests": {
+    "tests/test_transfer.py": "import unittest\nfrom bank.accounts import Account, InsufficientFunds\nfrom bank.transfer import transfer\n\ndef snap(*accts):\n    return [(a.balance, list(a.history)) for a in accts]\n\nclass T(unittest.TestCase):\n    def test_success(self):\n        a, b = Account(\"a\", 100), Account(\"b\", 5)\n        transfer(a, b, 30)\n        self.assertEqual((a.balance, b.balance), (70, 35))\n        self.assertEqual(a.history, [(\"withdraw\", 30)])\n        self.assertEqual(b.history, [(\"deposit\", 30)])\n    def test_insufficient_funds_changes_nothing(self):\n        a, b = Account(\"a\", 10), Account(\"b\", 0)\n        before = snap(a, b)\n        with self.assertRaises(InsufficientFunds):\n            transfer(a, b, 50)\n        self.assertEqual(snap(a, b), before)\n    def test_non_positive_amount_changes_nothing(self):\n        for amt in (0, -5):\n            a, b = Account(\"a\", 100), Account(\"b\", 100)\n            before = snap(a, b)\n            with self.assertRaises(ValueError):\n                transfer(a, b, amt)\n            self.assertEqual(snap(a, b), before)\n    def test_same_account(self):\n        a = Account(\"a\", 100)\n        before = snap(a)\n        with self.assertRaises(ValueError):\n            transfer(a, a, 10)\n        self.assertEqual(snap(a), before)\n"
+  }
+}

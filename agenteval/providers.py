@@ -142,7 +142,8 @@ class AnthropicProvider:
         req = urllib.request.Request(
             self.URL, data=json.dumps(payload).encode(), method="POST",
             headers={"content-type": "application/json", "x-api-key": self.api_key,
-                     "anthropic-version": "2023-06-01"})
+                     "anthropic-version": "2023-06-01",
+                     "user-agent": "agenteval/0.1"})
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return json.loads(r.read())
@@ -214,7 +215,8 @@ class OpenAICompatProvider:
             req = urllib.request.Request(
                 url, data=json.dumps(payload).encode(), method="POST",
                 headers={"content-type": "application/json",
-                         "authorization": f"Bearer {self.api_key}"})
+                         "authorization": f"Bearer {self.api_key}",
+                         "user-agent": "agenteval/0.1"})
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     return json.loads(r.read())

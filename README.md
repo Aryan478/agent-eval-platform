@@ -12,6 +12,10 @@ trace every step, and block a change in CI when quality drops.
                               CI gate (vs baseline) ◄── metrics ──► HTML dashboard
 ```
 
+## Results
+
+Real-model results, failure analysis and limits are in [WRITEUP.md](WRITEUP.md). Short version: strong models hit a ceiling on this 30-task benchmark; test feedback lifted a 27B model from 26/30 to 29/30 (not statistically significant); a 7B model gained nothing.
+
 ## Quick start (no API key, no installs)
 
 ```bash
@@ -32,8 +36,8 @@ Python 3.10+ and the standard library only.
 | Guardrail, sandbox, scoring, parallel runner, store, metrics, gate, dashboard | Real, tested |
 | `scripted` provider | **Simulation.** Serves pre-written patches from each task. It exercises the pipeline offline. Its pass rates say nothing about any real model. |
 | `anthropic` provider | Real HTTP client, response parsing unit-tested. **Never run against the live API in development**, because no key was available. Run it once and fix what it surfaces. |
-| `openai-compat` provider | Real HTTP client for any OpenAI-style endpoint (Groq, OpenRouter, Google, Ollama...). Parsing, rate-limit retry and throttling are unit-tested with mocks. **Never run against a live service in development.** |
-| Docker sandbox | Written and unit-tested only when a daemon exists. **Not run in development** (no Docker daemon was reachable). Try it with `--sandbox docker`. |
+| `openai-compat` provider | Real HTTP client for any OpenAI-style endpoint. **Run live against Groq** (gpt-oss-120b, gpt-oss-20b, qwen3.8-27b, allam-2-7b); results are in [WRITEUP.md](WRITEUP.md). Rate-limit retry and throttling are also unit-tested with mocks. |
+| Docker sandbox | Real. Used for every real-model run in the write-up. Its unit test is skipped when no Docker daemon is reachable. |
 | Subprocess sandbox | Real, but **not a security boundary**: it limits CPU, memory and time and clears the environment, yet the process can still read files your user can read. Use Docker for untrusted output. |
 
 ## Run a real model

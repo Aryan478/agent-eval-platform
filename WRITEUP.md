@@ -21,7 +21,7 @@ A CI gate compares two experiments and reports newly solved and newly broken tas
 | gpt-oss-120b | 29/30 | 30/30 |
 | gpt-oss-20b | 29/30 | not run |
 | qwen3.8-27b | 26/30 (87%) | 29/30 (97%) |
-| allam-2-7b | 8/30 (27%) | 8/30 (27%); with format reminder: [ALLAM_FB3] |
+| allam-2-7b | 8/30 (27%) | 8/30 (27%) |
 
 Three findings, in order of how sure I am of them.
 
@@ -29,7 +29,7 @@ Three findings, in order of how sure I am of them.
 
 **2. Feedback helped the mid-sized model, but the evidence is thin.** Qwen went from 26 to 29. Retries fixed `x-json-path`, `x-rate-limiter` and `x-shop-cart`, and broke nothing. `x-csv-line` stayed stuck, with the same wrong output on all four attempts. The confidence intervals overlap (70-95% vs 83-99%), so with 30 tasks and one run this is suggestive, not proven. A rerun might fix a different set of tasks.
 
-**3. Feedback did nothing for the 7B model, and the traces say why.** All 22 unsolved tasks ended in `STEP_LIMIT`. In 16 of them at least one reply ran to the 2048-token cap without a patch block; elsewhere it repeated the same missing import (`re`, `Counter`, `OrderedDict`) across attempts. My retry message for "no patch block" originally just said so, without restating the format. I added an explicit "reply with only FILE blocks" reminder and reran; the result is in the table. Note that allam-2-7b is an Arabic-focused model, so this says little about 7B coding models in general.
+**3. Feedback did nothing for the 7B model, and the traces say why.** All 22 unsolved tasks ended in `STEP_LIMIT`. In 16 of them at least one reply ran to the 2048-token cap without a patch block; elsewhere it repeated the same missing import (`re`, `Counter`, `OrderedDict`) across attempts. My retry message for "no patch block" originally just said so, without restating the format. I added an explicit "reply with only FILE blocks" reminder to the code, but the rerun was cut short by the free tier's limit of 100 requests per day for this model, so the reminder's effect is untested. Note that allam-2-7b is an Arabic-focused model, so this says little about 7B coding models in general.
 
 ## What the guardrail did and did not do
 
@@ -51,6 +51,7 @@ Also, blocked patches did not teach the weak model anything: it submitted the sa
 - Tasks are small synthetic problems that I wrote, not real repository issues. This is not SWE-bench.
 - The sandbox is Docker-based; the subprocess fallback is not a security boundary.
 - Cost per solved task is not reported: the free API has no price.
+- The free API caps some models at 100 requests per day, which cut short one rerun.
 - The Anthropic provider and the GitHub Actions real-model job exist but have never been run live.
 
 ## What I would do next

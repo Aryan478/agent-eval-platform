@@ -119,7 +119,9 @@ def run_task(cfg, provider, task, sandbox):
             if not proposal.files:
                 res.status = "NO_PATCH"
                 last_failure = "NO_PATCH"
-                history.append("you returned no usable FILE blocks")
+                history.append("you returned no usable FILE blocks. Reply with ONLY FILE blocks, "
+                               "in the format FILE: path then the full file then END_FILE, "
+                               "with no explanation and no other text")
                 if not cfg.use_feedback:
                     break
                 continue

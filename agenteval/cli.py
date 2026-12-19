@@ -16,6 +16,7 @@ import tempfile
 import shutil
 
 from . import __version__
+from .providers import make_provider
 from .agent import AgentConfig, _write_tree
 from .gate import decide, load_baseline, save_baseline
 from .metrics import summarize
@@ -80,6 +81,14 @@ def cmd_run(args):
         max_cost_usd=args.max_cost, max_tokens=args.max_tokens,
         price_in_per_m=args.price_in, price_out_per_m=args.price_out)
     sandbox = make_sandbox(args.sandbox, args.timeout)
+    # Fail fast on setup mistakes (missing API key, missing --model-id, unknown model)
+    # instead of recording every task as a PROVIDER_ERROR.
+    try:
+        make_provider(args.model, args.seed, args.model_id, base_url=args.base_url,
+                      api_key_env=args.api_key_env, rpm=args.rpm)
+    except (RuntimeError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        sys.exit(2)
     store = Store(args.db)
     tasks = _tasks(args)
 
@@ -99,6 +108,11 @@ def cmd_run(args):
           f"(95% CI {s['ci_low']:.0%}-{s['ci_high']:.0%}) | avg steps {s['avg_steps']:.1f} | "
           f"cost/solved {cps} | {secs:.1f}s wall")
     print("failures:", {k: v for k, v in s["statuses"].items() if k != "PASS"} or "none")
+    pe = s["statuses"].get("PROVIDER_ERROR", 0)
+    if pe:
+        print(f"warning: {pe} run(s) ended in PROVIDER_ERROR. These are API or setup problems, "
+              "not model failures (for example a daily rate limit or a wrong model id). "
+              "Do not compare this experiment with others; fix the cause and rerun under a new name.")
 
 
 def cmd_list(args):

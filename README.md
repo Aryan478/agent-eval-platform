@@ -16,6 +16,12 @@ trace every step, and block a change in CI when quality drops.
 
 Real-model results, failure analysis and limits are in [WRITEUP.md](WRITEUP.md). Short version: strong models hit a ceiling on this 30-task benchmark; test feedback lifted a 27B model from 26/30 to 29/30 (not statistically significant); a 7B model gained nothing.
 
+## Check that everything works (no API key)
+
+```bash
+python3 scripts/selftest.py
+```
+
 ## Quick start (no API key, no installs)
 
 ```bash

@@ -7,30 +7,31 @@ on:
   workflow_dispatch:
     inputs:
       model_id:
-        description: "Real model id for the manual real-model job"
+        description: "Groq model id for the manual real-model job (leave empty to skip)"
         required: false
 
 jobs:
   pipeline:
-    # Offline check of the pipeline itself: unit tests, task validation, regression gate.
-    # Uses the scripted provider, so it needs no API key and costs nothing.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Unit tests
-        run: python -m unittest discover -s tests -t . -v
-      - name: Validate benchmark tasks
-        run: python -m agenteval validate
+      - name: Self-test (unit tests, guardrail, gate, Docker sandbox)
+        run: python scripts/selftest.py
+      - name: Validate all 30 benchmark tasks
+        run: python -m agenteval --tasks-dir extra_tasks validate
       - name: Run candidate agent
-        run: python -m agenteval run --name ci --max-steps 4 --price-in 3 --price-out 15
+        run: python -m agenteval run --name ci --max-steps 4
       - name: Regression gate vs committed baseline
         run: python -m agenteval gate --candidate ci --baseline-file baselines/main.json --max-drop 0.0 --write gate.txt
       - name: Build dashboard
         if: always()
         run: python -m agenteval report --out report.html --gate-file gate.txt
+      - name: Show gate verdict in the run summary
+        if: always()
+        run: cat gate.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -40,9 +41,6 @@ jobs:
             gate.txt
 
   real-model:
-    # Manual job: evaluates a real model. Needs the ANTHROPIC_API_KEY repo secret.
-    # NOT exercised in development of this repo (no API key was available), so
-    # run it once by hand and fix anything it surfaces.
     if: github.event_name == 'workflow_dispatch' && inputs.model_id != ''
     runs-on: ubuntu-latest
     steps:
@@ -50,14 +48,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run real model with Docker sandbox
+      - name: Run a real model with the Docker sandbox
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MODEL_ID: ${{ inputs.model_id }}
         run: >
-          python -m agenteval run --name real --model anthropic --model-id "${{ inputs.model_id }}"
-          --sandbox docker --max-steps 4 --max-cost 0.25 --price-in 3 --price-out 15
+          python -m agenteval --tasks-dir extra_tasks run --name real
+          --model openai-compat --base-url https://api.groq.com/openai/v1
+          --api-key-env GROQ_API_KEY --model-id "$MODEL_ID" --rpm 20
+          --sandbox docker --max-steps 4 --workers 1
       - run: python -m agenteval report --out report.html
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: real-model-report
           path: report.html

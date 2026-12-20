@@ -1,5 +1,7 @@
 # agenteval: a sandboxed evaluation pipeline for coding agents
 
+[![agent-eval](https://github.com/Aryan478/agent-eval-platform/actions/workflows/eval.yml/badge.svg)](https://github.com/Aryan478/agent-eval-platform/actions/workflows/eval.yml)
+
 Run a coding agent against buggy repositories, score it by whether the hidden tests pass,
 trace every step, and block a change in CI when quality drops.
 

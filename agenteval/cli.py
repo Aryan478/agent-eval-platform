@@ -115,6 +115,11 @@ def cmd_run(args):
               "Do not compare this experiment with others; fix the cause and rerun under a new name.")
 
 
+def cmd_serve(args):
+    from .webapp import serve
+    serve(args.db, args.tasks_dir, args.port)
+
+
 def cmd_list(args):
     store = Store(args.db)
     for e in store.experiments():
@@ -199,6 +204,9 @@ def build_parser():
     r.add_argument("--timeout", type=float, default=None)
     r.set_defaults(fn=cmd_run)
 
+    sv = sub.add_parser("serve", help="start the local web UI")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.set_defaults(fn=cmd_serve)
     sub.add_parser("list").set_defaults(fn=cmd_list)
     rp = sub.add_parser("report")
     rp.add_argument("--out", default="report.html")

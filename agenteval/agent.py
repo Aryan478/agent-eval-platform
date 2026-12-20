@@ -49,6 +49,7 @@ class RunResult:
     latency: float = 0.0
     injection_flagged: bool = False
     events: list = field(default_factory=list)
+    final_files: dict = field(default_factory=dict)
 
 
 def _write_tree(root, files):
@@ -158,6 +159,7 @@ def run_task(cfg, provider, task, sandbox):
                 break
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+        res.final_files = {p: v for p, v in repo.items() if task["files"].get(p) != v}
         res.steps = step
         res.latency = time.time() - t0
     return res

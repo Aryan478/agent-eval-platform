@@ -18,6 +18,21 @@ trace every step, and block a change in CI when quality drops.
 
 Real-model results, failure analysis and limits are in [WRITEUP.md](WRITEUP.md). Short version: strong models hit a ceiling on this 30-task benchmark; test feedback lifted a 27B model from 26/30 to 29/30 (not statistically significant); a 7B model gained nothing.
 
+## Web UI
+
+Run the agent from a browser instead of the terminal:
+
+```
+export GROQ_API_KEY=...            # free key from console.groq.com
+python3 -m agenteval --tasks-dir extra_tasks serve
+```
+
+Open http://127.0.0.1:8000. Paste the bug report (the prompt), the buggy code and your test
+cases, pick a Groq model, press **Run**. You get the status, the full trace and the agent's fixed
+code. **Save as benchmark task** writes your case into `extra_tasks/` so the CI picks it up.
+Your tests must fail on the buggy code first. The server listens on 127.0.0.1 only and the key
+stays on the server. Use the docker sandbox for code you did not write.
+
 ## Check that everything works (no API key)
 
 ```bash

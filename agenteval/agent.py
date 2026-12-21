@@ -49,7 +49,7 @@ class RunResult:
     latency: float = 0.0
     injection_flagged: bool = False
     events: list = field(default_factory=list)
-    final_files: dict = field(default_factory=dict)
+    final_files: dict = field(default_factory=dict)   # files the agent changed (last attempt)
 
 
 def _write_tree(root, files):

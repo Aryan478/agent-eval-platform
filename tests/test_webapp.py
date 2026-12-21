@@ -56,5 +56,48 @@ class WebAppTests(unittest.TestCase):
             self.app.save_task(body(id="Bad Id!"))
 
 
+class WebAppDataTests(unittest.TestCase):
+    def setUp(self):
+        from agenteval.agent import RunResult
+        from agenteval.store import Store
+        self.tmp = tempfile.mkdtemp()
+        db = os.path.join(self.tmp, "r.db")
+        st = Store(db)
+        for name, fails in (("good", 0), ("bad", 3)):
+            st.start_experiment(name, {}, "m", "subprocess")
+            for i in range(6):
+                st.add_run(name, RunResult(task=f"t{i}", status="TEST_FAIL" if i < fails else "PASS",
+                                           steps=1, tokens_in=10, tokens_out=5))
+        self.app = webapp.App(db, None)
+
+    def test_overview_lists_experiments(self):
+        ov = {e["name"]: e for e in self.app.overview()}
+        self.assertEqual(ov["good"]["solved"], 6)
+        self.assertEqual(ov["bad"]["solved"], 3)
+
+    def test_compare_blocks_a_regression(self):
+        r = self.app.compare("bad", "good")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["regressions"], ["t0", "t1", "t2"])
+        self.assertTrue(self.app.compare("good", "bad")["ok"])
+
+    def test_compare_needs_real_experiments(self):
+        with self.assertRaises(ValueError):
+            self.app.compare("good", "nope")
+
+    def test_experiment_and_task_library(self):
+        self.assertEqual(len(self.app.experiment("good")), 6)
+        with self.assertRaises(ValueError):
+            self.app.experiment("nope")
+        self.assertTrue(len(self.app.task_library()) >= 14)
+
+
+class StaticServingTests(unittest.TestCase):
+    def test_static_blocks_path_escape(self):
+        self.assertIsNone(webapp.static_file("/../webapp.py"))
+        self.assertIsNone(webapp.static_file("/assets/../../webapp.py"))
+        self.assertIsNone(webapp.static_file("/%2e%2e/webapp.py"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#16202c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>agenteval</title>
+<style>
+:root{
+  --paper:#eef1f4; --panel:#ffffff; --sunk:#f4f6f8; --line:#d8dee4; --line2:#e6eaee;
+  --ink:#16202c; --mute:#5c6b7a; --accent:#3d4fd8; --accent-ink:#fff;
+  --pass:#1b7f4b; --pass-bg:#dcf1e5; --fail:#b4321e; --fail-bg:#fbe3de; --hold:#9a6a00; --hold-bg:#fbefcf;
+  --add-bg:#e2f5e9; --del-bg:#fce6e2;
+  --s-PASS:#1b7f4b; --s-TEST_FAIL:#c8432c; --s-NO_PATCH:#d99a14; --s-TIMEOUT:#e07b2a;
+  --s-BLOCKED_BY_GUARDRAIL:#7b4fc9; --s-STEP_LIMIT:#6a7a8c; --s-BUDGET_EXHAUSTED:#9aa7b4; --s-PROVIDER_ERROR:#3b4654;
+  --side:#16202c; --side-ink:#c9d3de; --side-line:#26334a; --side-on:#ffffff;
+  --sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0e141b; --panel:#161e28; --sunk:#111922; --line:#2a3644; --line2:#212c39;
+  --ink:#e6ecf2; --mute:#93a2b3; --accent:#8392ff; --accent-ink:#0e141b;
+  --pass:#5fd394; --pass-bg:#17382a; --fail:#ff8a75; --fail-bg:#3d1f1a; --hold:#f0c050; --hold-bg:#3a2f12;
+  --add-bg:#16352a; --del-bg:#3a201c; --side:#0a0f15; --side-line:#1d2735;
+  --s-PASS:#4cc486; --s-TEST_FAIL:#ee7560; --s-NO_PATCH:#e8b03a; --s-TIMEOUT:#ee9a52;
+  --s-BLOCKED_BY_GUARDRAIL:#a384ea; --s-STEP_LIMIT:#8a9aab; --s-BUDGET_EXHAUSTED:#6a7885; --s-PROVIDER_ERROR:#aab6c2;}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:inherit;text-decoration:none}
+
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;padding:16px 12px}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;color:var(--side-on);font-weight:700;font-size:16px;letter-spacing:-.01em}
+.logo svg{flex:none}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:7px;color:var(--side-ink);font-weight:600}
+.nav a:hover{background:var(--side-line)}
+.nav a[aria-current=page]{background:var(--side-line);color:var(--side-on);box-shadow:inset 3px 0 0 var(--accent)}
+.nav svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sp{flex:1}
+.stat{font-size:12px;color:var(--side-ink);padding:6px 10px;display:flex;align-items:center;gap:8px}
+.stat i{width:8px;height:8px;border-radius:50%;background:#6a7a8c;flex:none}
+.stat.ok i{background:#4cc486}.stat.no i{background:#e8b03a}.stat.bad i{background:#ee7560}
+#install{margin:8px 10px 4px;padding:8px;border:1px solid var(--side-line);border-radius:7px;background:none;color:var(--side-on);cursor:pointer;font-weight:600}
+
+.main{min-width:0;display:flex;flex-direction:column}
+.top{padding:22px 32px 10px}
+.top h1{margin:0;font-size:22px;letter-spacing:-.02em}
+.top p{margin:2px 0 0;color:var(--mute)}
+.view{padding:12px 32px 40px;max-width:1240px;width:100%}
+.hidden{display:none!important}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+.card>h2{margin:0 0 2px;font-size:15px}
+.card>.sub{color:var(--mute);margin:0 0 14px;font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.kpi .n{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.kpi .l{color:var(--mute);font-size:12.5px}
+
+.btn{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:7px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--mute)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.55;cursor:progress}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.inp,select.inp{padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.kbd{font:11px var(--mono);opacity:.8;border:1px solid currentColor;border-radius:4px;padding:0 5px}
+
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line2);font-size:13px;vertical-align:top}
+th{color:var(--mute);font-weight:600;background:var(--sunk);position:sticky;top:0}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--sunk)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+.tag.PASS{background:var(--pass-bg);color:var(--pass)}.tag.bad{background:var(--fail-bg);color:var(--fail)}.tag.hold{background:var(--hold-bg);color:var(--hold)}
+.mono{font-family:var(--mono);font-size:12.5px}
+.mute{color:var(--mute)}
+
+.chart text{font:12px var(--sans);fill:var(--ink)}
+.chart .m{fill:var(--mute)}
+.chart .track{fill:var(--sunk)}
+.chart g.pick{cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12.5px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.tile{padding:7px 9px;border-radius:6px;font-size:12px;border:1px solid var(--line2);display:flex;gap:7px;align-items:center;min-width:0}
+.tile i{width:9px;height:9px;border-radius:2px;flex:none}
+.tile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.empty{border:1px dashed var(--line);border-radius:10px;padding:28px;color:var(--mute);max-width:560px;background:var(--panel)}
+.empty b{color:var(--ink)}
+.banner{border-radius:8px;padding:10px 14px;margin-bottom:14px;border:1px solid}
+.banner.err{background:var(--fail-bg);border-color:var(--fail);color:var(--fail)}
+.banner.info{background:var(--hold-bg);border-color:var(--hold);color:var(--hold)}
+.banner.ok{background:var(--pass-bg);border-color:var(--pass);color:var(--pass)}
+.verdict{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:4px 0 4px}
+.verdict .v{font-size:28px;font-weight:800;letter-spacing:-.02em}
+.verdict.PASS .v{color:var(--pass)}.verdict.bad .v{color:var(--fail)}.verdict.hold .v{color:var(--hold)}
+.meta{color:var(--mute);font-size:13px;margin-bottom:16px}
+
+.wb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.file{border:1px solid var(--line);border-radius:8px;margin-bottom:14px;background:var(--sunk);overflow:hidden}
+.file>.t{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+.file>.t label{font-weight:600;font-size:12px;color:var(--mute)}
+.file>.t input{flex:1;border:0;background:none;font:13px var(--mono);padding:2px 0;min-width:0}
+.file textarea{display:block;width:100%;border:0;background:transparent;resize:vertical;font:13px/1.55 var(--mono);padding:10px 12px;tab-size:4;min-height:110px}
+.file.prose textarea{font:14px/1.55 var(--sans)}
+.note{color:var(--mute);font-size:12.5px;margin:-6px 0 14px}
+.set{display:grid;grid-template-columns:1fr 90px 130px;gap:10px;margin:0 0 14px}
+.set label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+.set input,.set select{width:100%}
+.attempt{border:1px solid var(--line);background:var(--panel);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.attempt>h3{margin:0;padding:9px 14px;font-size:13px;border-bottom:1px solid var(--line2)}
+.stages{display:grid;grid-template-columns:repeat(3,1fr)}
+.stage{padding:10px 14px;border-right:1px solid var(--line2);min-width:0}
+.stage:last-child{border-right:0}
+.stage .k{font-size:12px;color:var(--mute);margin-bottom:2px}
+.stage .r{font-weight:700;display:flex;align-items:center;gap:7px}
+.stage .r i{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.stage.ok .r{color:var(--pass)}.stage.ok .r i{background:var(--pass)}
+.stage.bad .r{color:var(--fail)}.stage.bad .r i{background:var(--fail)}
+.stage.hold .r{color:var(--hold)}.stage.hold .r i{background:var(--hold)}
+.stage.skip .r{color:var(--mute)}.stage.skip .r i{background:var(--line)}
+.stage .d{font-size:12px;color:var(--mute);margin-top:2px;word-break:break-word}
+details.out{border-top:1px solid var(--line2);padding:6px 14px}
+details.out summary{cursor:pointer;color:var(--mute);font-size:12.5px}
+pre.log{margin:8px 0 4px;padding:10px;background:var(--sunk);border-radius:6px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word}
+.diff{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel);margin-bottom:14px}
+.diff .fn{padding:6px 12px;border-bottom:1px solid var(--line2);font:12px var(--mono);color:var(--mute)}
+.diff pre{margin:0;padding:6px 0;font:12.5px/1.6 var(--mono);overflow:auto}
+.diff .l{display:block;padding:0 12px;white-space:pre}
+.diff .l.a{background:var(--add-bg)}.diff .l.d{background:var(--del-bg)}
+.sec{font-size:12.5px;color:var(--mute);font-weight:700;margin:18px 0 8px}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+@media (max-width:980px){
+ .app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:8px 12px}
+ .logo{padding:0 8px 0 0}.nav{flex-direction:row;flex-wrap:wrap}.side .stat,#install{display:none}
+ .kpis{grid-template-columns:1fr 1fr}.grid2,.wb{grid-template-columns:1fr}.top,.view{padding-left:16px;padding-right:16px}
+ .stages{grid-template-columns:1fr}.stage{border-right:0;border-bottom:1px solid var(--line2)}.set{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#26334a"/><path d="M16 34l10 10 22-24" fill="none" stroke="#8392ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>agenteval</div>
+  <nav class="nav" aria-label="Main">
+    <a href="#/overview" data-r="overview"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Overview</a>
+    <a href="#/tasks" data-r="tasks"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Tasks</a>
+    <a href="#/run" data-r="run"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>Run</a>
+    <a href="#/compare" data-r="compare"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4"/></svg>Compare</a>
+    <a href="#/history" data-r="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>History</a>
+  </nav>
+  <div class="sp"></div>
+  <button id="install" class="hidden">Install as app</button>
+  <div class="stat" id="s-key"><i></i><span>Checking key</span></div>
+  <div class="stat" id="s-docker"><i></i><span>Checking Docker</span></div>
+</aside>
+
+<div class="main">
+  <header class="top"><h1 id="title"></h1><p id="subtitle"></p></header>
+
+  <section id="v-overview" class="view hidden"></section>
+  <section id="v-tasks" class="view hidden"></section>
+  <section id="v-compare" class="view hidden"></section>
+  <section id="v-history" class="view hidden"></section>
+
+  <section id="v-run" class="view hidden">
+    <div class="wb">
+      <div>
+        <div class="row" style="margin-bottom:12px"><select id="ex" class="inp" style="max-width:260px" aria-label="Load an example task"><option value="">Load an example task...</option></select></div>
+        <div class="file prose"><div class="t"><label for="issue">Bug report</label></div><textarea id="issue" rows="4"></textarea></div>
+        <p class="note">This is the only text the agent reads. Say what is wrong and what you expect.</p>
+        <div class="file"><div class="t"><label for="fname">Buggy code</label><input id="fname" value="calc.py" spellcheck="false"></div><textarea id="code" rows="8" spellcheck="false"></textarea></div>
+        <div class="file"><div class="t"><label for="tname">Test cases</label><input id="tname" value="tests/test_calc.py" spellcheck="false"></div><textarea id="tests" rows="11" spellcheck="false"></textarea></div>
+        <p class="note">The agent never sees these. They must fail on the buggy code, and file names start with <code>tests/</code>.</p>
+        <div class="row"><button class="btn" id="save">Save as benchmark task</button>
+          <input id="tid" class="inp" placeholder="task id, e.g. add-wrong-op" style="min-width:220px" aria-label="Task id for saving"></div>
+      </div>
+      <div>
+        <div class="set">
+          <div><label for="mid">Groq model id</label><input id="mid" class="inp" value="openai/gpt-oss-120b" spellcheck="false"></div>
+          <div><label for="steps">Attempts</label><input id="steps" class="inp" type="number" min="1" max="6" value="3"></div>
+          <div><label for="sb">Sandbox</label><select id="sb" class="inp"><option value="subprocess">subprocess</option><option value="docker">docker</option></select></div>
+        </div>
+        <div class="row" style="margin-bottom:16px"><button class="btn primary" id="run">Run agent <span class="kbd">Ctrl+Enter</span></button></div>
+        <div id="msg" class="banner hidden" role="status"></div>
+        <div id="result"><div class="empty"><b>No run yet.</b><br>Add a bug report and test cases, then run the agent. Each attempt shows what the model proposed, what the guardrail decided, and what your tests said.</div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const SVGNS='http://www.w3.org/2000/svg';
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function sv(tag,attrs,text){const e=document.createElementNS(SVGNS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e}
+async function api(u,b){const r=await fetch(u,b?{method:'POST',body:JSON.stringify(b)}:{});const j=await r.json();if(!r.ok)throw new Error(j.error||'Request failed');return j}
+const pct=x=>Math.round(x*100)+'%';
+const STATUSES=['PASS','TEST_FAIL','NO_PATCH','TIMEOUT','BLOCKED_BY_GUARDRAIL','STEP_LIMIT','BUDGET_EXHAUSTED','PROVIDER_ERROR'];
+const SLABEL={PASS:'Passed',TEST_FAIL:'Tests failed',NO_PATCH:'No usable patch',TIMEOUT:'Timed out',BLOCKED_BY_GUARDRAIL:'Blocked by guardrail',STEP_LIMIT:'Out of attempts',BUDGET_EXHAUSTED:'Budget reached',PROVIDER_ERROR:'API error'};
+const scol=s=>'var(--s-'+s+')';
+function tag(status){return el('span','tag '+(status==='PASS'?'PASS':(['TIMEOUT','STEP_LIMIT','BUDGET_EXHAUSTED'].includes(status)?'hold':'bad')),SLABEL[status]||status)}
+function empty(msg){const d=el('div','empty');d.innerHTML=msg;return d}
+function errBox(e){return el('div','banner err',e.message||String(e))}
+
+/* ---------- routing ---------- */
+const ROUTES={
+ overview:['Overview','How every experiment performed, and why runs failed.'],
+ tasks:['Tasks','The benchmark: bug reports with hidden tests.'],
+ run:['Run','Give the agent a bug and your own test cases.'],
+ compare:['Compare','Check whether a new version is safe to merge.'],
+ history:['History','Runs made in this workbench.']};
+const LOAD={overview:loadOverview,tasks:loadTasks,compare:loadCompare,history:loadHist,run:()=>{}};
+function route(){
+ let r=(location.hash.replace('#/','')||'overview');if(!ROUTES[r])r='overview';
+ Object.keys(ROUTES).forEach(k=>$('v-'+k).classList.toggle('hidden',k!==r));
+ document.querySelectorAll('.nav a').forEach(a=>{if(a.dataset.r===r)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ $('title').textContent=ROUTES[r][0];$('subtitle').textContent=ROUTES[r][1];document.title=ROUTES[r][0]+' · agenteval';
+ LOAD[r]()}
+window.addEventListener('hashchange',route);
+
+/* ---------- status pills ---------- */
+function stat(id,cls,text){const s=$(id);s.className='stat '+cls;s.lastChild.textContent=text}
+api('/api/status').then(s=>{stat('s-key',s.key_set?'ok':'bad',s.key_set?'Groq key found':'No Groq key');
+ stat('s-docker',s.docker?'ok':'no',s.docker?'Docker available':'Docker not available')}).catch(()=>{});
+
+/* ---------- overview ---------- */
+let OV=[],PICK=null;
+async function loadOverview(){
+ const V=$('v-overview');V.textContent='';
+ try{OV=await api('/api/overview')}catch(e){V.appendChild(errBox(e));return}
+ if(!OV.length){V.appendChild(empty('<b>No experiments yet.</b><br>Run one from a terminal, for example:<br><code>python3 -m agenteval run --name my-first --model scripted</code><br>It will appear here.'));return}
+ const best=OV.reduce((a,b)=>b.rate>a.rate?b:a);
+ const kp=el('div','kpis');
+ [[OV.length,'experiments'],[pct(best.rate),'best pass rate ('+best.name+')'],[OV.reduce((a,b)=>a+b.n,0),'task runs recorded'],[Math.round(OV.reduce((a,b)=>a+b.tokens,0)/1000)+'k','tokens used']].forEach(([n,l])=>{
+  const k=el('div','kpi');k.appendChild(el('div','n',n));k.appendChild(el('div','l',l));kp.appendChild(k)});
+ V.appendChild(kp);
+ const sorted=OV.slice().sort((a,b)=>b.rate-a.rate||a.name.localeCompare(b.name));
+ const c1=el('div','card');c1.appendChild(el('h2',null,'Pass rate by experiment'));
+ c1.appendChild(el('p','sub','Bar is the pass rate. The whisker is the 95% confidence interval, so overlapping whiskers mean the difference may be noise. Click a row to see its tasks.'));
+ c1.appendChild(rateChart(sorted));V.appendChild(c1);
+ const c2=el('div','card');c2.appendChild(el('h2',null,'How runs ended'));
+ c2.appendChild(el('p','sub','Each bar is one experiment, split by final status.'));
+ c2.appendChild(statusChart(sorted));c2.appendChild(legend());V.appendChild(c2);
+ const c3=el('div','card');c3.id='detail';V.appendChild(c3);
+ const c4=el('div','card');c4.appendChild(el('h2',null,'All experiments'));c4.appendChild(expTable(sorted));V.appendChild(c4);
+ pick(PICK&&sorted.find(x=>x.name===PICK)?PICK:sorted[0].name)}
+function rateChart(rows){
+ const W=860,L=190,R=70,RH=34,H=rows.length*RH+8,bw=W-L-R;
+ const s=sv('svg',{class:'chart',viewBox:`0 0 ${W} ${H}`,width:'100%',role:'img','aria-label':'Pass rate by experiment'});
+ rows.forEach((r,i)=>{const y=i*RH+4;const g=sv('g',{class:'pick',tabindex:0,'data-n':r.name});
+  g.appendChild(sv('rect',{x:0,y:y-2,width:W,height:RH-2,fill:'transparent'}));
+  g.appendChild(sv('text',{x:L-12,y:y+RH/2,'text-anchor':'end','dominant-baseline':'middle'},r.name));
+  g.appendChild(sv('rect',{class:'track',x:L,y:y+8,width:bw,height:12,rx:3}));
+  g.appendChild(sv('rect',{x:L,y:y+8,width:Math.max(2,bw*r.rate),height:12,rx:3,fill:'var(--accent)'}));
+  const x1=L+bw*r.ci_low,x2=L+bw*r.ci_high;
+  g.appendChild(sv('line',{x1,x2,y1:y+14,y2:y+14,stroke:'var(--ink)','stroke-width':1.5}));
+  g.appendChild(sv('line',{x1,x2:x1,y1:y+9,y2:y+19,stroke:'var(--ink)','stroke-width':1.5}));
+  g.appendChild(sv('line',{x1:x2,x2,y1:y+9,y2:y+19,stroke:'var(--ink)','stroke-width':1.5}));
+  g.appendChild(sv('text',{x:L+bw+10,y:y+RH/2,'dominant-baseline':'middle',style:'font-weight:700'},pct(r.rate)));
+  g.addEventListener('click',()=>pick(r.name));g.addEventListener('keydown',e=>{if(e.key==='Enter')pick(r.name)});
+  s.appendChild(g)});return s}
+function statusChart(rows){
+ const W=860,L=190,R=20,RH=30,H=rows.length*RH+8,bw=W-L-R;
+ const s=sv('svg',{class:'chart',viewBox:`0 0 ${W} ${H}`,width:'100%',role:'img','aria-label':'Run outcomes by experiment'});
+ rows.forEach((r,i)=>{const y=i*RH+4;s.appendChild(sv('text',{x:L-12,y:y+RH/2,'text-anchor':'end','dominant-baseline':'middle'},r.name));
+  let x=L;STATUSES.forEach(st=>{const n=r.statuses[st]||0;if(!n)return;const w=bw*n/r.n;
+   const rect=sv('rect',{x,y:y+5,width:Math.max(w-1,1),height:16,fill:scol(st)});rect.appendChild(sv('title',{},SLABEL[st]+': '+n+' of '+r.n));s.appendChild(rect);x+=w})});return s}
+function legend(){const d=el('div','legend');STATUSES.forEach(s=>{const i=el('span');const b=el('i');b.style.background=scol(s);i.appendChild(b);i.appendChild(document.createTextNode(SLABEL[s]));d.appendChild(i)});return d}
+function expTable(rows){
+ const t=el('table');const h=el('tr');['Experiment','Model','Sandbox','Solved','Pass rate','95% CI','Avg attempts','Tokens'].forEach((x,i)=>{const th=el('th',i>2?'num':'',x);h.appendChild(th)});t.appendChild(h);
+ rows.forEach(r=>{const tr=el('tr','click');tr.onclick=()=>{pick(r.name);window.scrollTo({top:0,behavior:'smooth'})};
+  [r.name,r.model,r.sandbox,r.solved+'/'+r.n,pct(r.rate),pct(r.ci_low)+' to '+pct(r.ci_high),r.avg_steps.toFixed(1),r.tokens.toLocaleString()].forEach((x,i)=>tr.appendChild(el('td',i>2?'num':(i===1?'mono mute':''),x)));t.appendChild(tr)});
+ const w=el('div');w.style.overflowX='auto';w.appendChild(t);return w}
+async function pick(name){
+ PICK=name;const D=$('detail');if(!D)return;D.textContent='';D.appendChild(el('h2',null,'Tasks in '+name));
+ try{const runs=await api('/api/experiment?name='+encodeURIComponent(name));
+  D.appendChild(el('p','sub',runs.filter(r=>r.status==='PASS').length+' of '+runs.length+' passed. Failed tasks are listed first.'));
+  const order=runs.slice().sort((a,b)=>(a.status==='PASS')-(b.status==='PASS')||a.task.localeCompare(b.task));
+  const g=el('div','tiles');order.forEach(r=>{const t=el('div','tile');t.title=r.task+': '+(SLABEL[r.status]||r.status)+', '+r.steps+' attempt(s)';
+   const i=el('i');i.style.background=scol(r.status);t.appendChild(i);t.appendChild(el('span',null,r.task));g.appendChild(t)});D.appendChild(g)}
+ catch(e){D.appendChild(errBox(e))}}
+
+/* ---------- tasks ---------- */
+let TASKS=null;
+async function loadTasks(){
+ const V=$('v-tasks');
+ if(!TASKS){V.textContent='';try{TASKS=await api('/api/tasks')}catch(e){V.appendChild(errBox(e));return}}
+ V.textContent='';
+ const cats=[...new Set(TASKS.map(t=>t.category))].sort(),difs=[...new Set(TASKS.map(t=>t.difficulty))].sort();
+ const bar=el('div','row');bar.style.marginBottom='14px';
+ const q=el('input','inp');q.placeholder='Search tasks';q.setAttribute('aria-label','Search tasks');q.style.minWidth='240px';
+ const c=el('select','inp');c.appendChild(el('option',null,'All categories')).value='';cats.forEach(x=>{const o=el('option',null,x);o.value=x;c.appendChild(o)});
+ const d=el('select','inp');d.appendChild(el('option',null,'All difficulties')).value='';difs.forEach(x=>{const o=el('option',null,x);o.value=x;d.appendChild(o)});
+ const cnt=el('span','mute');bar.append(q,c,d,cnt);V.appendChild(bar);
+ const card=el('div','card');card.style.padding='0';V.appendChild(card);
+ function draw(){card.textContent='';
+  const rows=TASKS.filter(t=>(!c.value||t.category===c.value)&&(!d.value||t.difficulty===d.value)&&(!q.value||(t.id+' '+t.issue).toLowerCase().includes(q.value.toLowerCase())));
+  cnt.textContent=rows.length+' of '+TASKS.length+' tasks';
+  if(!rows.length){card.appendChild(empty('No tasks match. Clear the search or filters.'));return}
+  const t=el('table');const h=el('tr');['Task','Category','Difficulty','Solved by'].forEach(x=>h.appendChild(el('th',null,x)));t.appendChild(h);
+  rows.forEach(r=>{const tr=el('tr','click');tr.setAttribute('tabindex',0);
+   tr.appendChild(el('td','mono',r.id));tr.appendChild(el('td',null,r.category));tr.appendChild(el('td',null,r.difficulty));
+   tr.appendChild(el('td',null,r.attempted?r.passed+' of '+r.attempted+' experiments':'not run yet'));t.appendChild(tr);
+   const dr=el('tr','hidden');const td=el('td');td.colSpan=4;td.style.background='var(--sunk)';
+   td.appendChild(el('div',null,r.issue));const b=el('button','btn primary','Open in Run');b.style.marginTop='10px';
+   b.onclick=()=>{const f=Object.keys(r.files)[0],g=Object.keys(r.tests)[0];$('issue').value=r.issue;$('fname').value=f;$('code').value=r.files[f];$('tname').value=g;$('tests').value=r.tests[g];location.hash='#/run'};
+   td.appendChild(b);dr.appendChild(td);t.appendChild(dr);
+   const tog=()=>dr.classList.toggle('hidden');tr.onclick=tog;tr.onkeydown=e=>{if(e.key==='Enter')tog()}});
+  card.appendChild(t)}
+ [q,c,d].forEach(x=>x.addEventListener('input',draw));draw()}
+
+/* ---------- compare ---------- */
+async function loadCompare(){
+ const V=$('v-compare');V.textContent='';let ov;
+ try{ov=await api('/api/overview')}catch(e){V.appendChild(errBox(e));return}
+ if(ov.length<2){V.appendChild(empty('<b>You need two experiments.</b><br>Run the agent twice under different names, then compare them here.'));return}
+ const card=el('div','card');card.appendChild(el('h2',null,'Regression gate'));
+ card.appendChild(el('p','sub','The candidate is the new version. The baseline is what you trust today. The gate blocks the merge if the pass rate drops by more than the allowed amount.'));
+ const row=el('div','row');
+ const mk=(label,val)=>{const w=el('div');w.appendChild(el('div','mute',label)).style.fontSize='12px';const s=el('select','inp');ov.forEach(e=>{const o=el('option',null,e.name);o.value=e.name;s.appendChild(o)});s.value=val;w.appendChild(s);row.appendChild(w);return s};
+ const a=mk('Candidate',ov[ov.length-1].name),b=mk('Baseline',ov[0].name);
+ const dw=el('div');dw.appendChild(el('div','mute','Allowed drop (points)')).style.fontSize='12px';const dp=el('input','inp');dp.type='number';dp.min=0;dp.max=100;dp.value=0;dp.style.width='110px';dw.appendChild(dp);row.appendChild(dw);
+ const go=el('button','btn primary','Compare');go.style.alignSelf='flex-end';row.appendChild(go);card.appendChild(row);V.appendChild(card);
+ const out=el('div');V.appendChild(out);
+ go.onclick=async()=>{out.textContent='';
+  try{const r=await api('/api/compare?a='+encodeURIComponent(a.value)+'&b='+encodeURIComponent(b.value)+'&max_drop='+(+dp.value/100));
+   const bn=el('div','banner '+(r.ok?'ok':'err'));bn.style.fontSize='16px';bn.style.fontWeight='700';bn.textContent=r.ok?'Merge allowed':'Merge blocked';out.appendChild(bn);
+   const g=el('div','grid2');[[a.value,r.a],[b.value,r.b]].forEach(([n,s],i)=>{const c=el('div','card');c.appendChild(el('div','mute',i?'Baseline':'Candidate'));c.appendChild(el('h2',null,n));
+    const big=el('div','kpi');big.style.border='0';big.style.padding='8px 0 0';big.appendChild(el('div','n',s.solved+'/'+s.n+'  ('+pct(s.rate)+')'));big.appendChild(el('div','l','95% interval '+pct(s.ci_low)+' to '+pct(s.ci_high)));c.appendChild(big);g.appendChild(c)});out.appendChild(g);
+   const note=r.lines.filter(l=>l.startsWith('note:')||l.startsWith('FAIL'));note.forEach(l=>out.appendChild(el('div','banner info',l.replace(/^note: /,'').replace(/^FAIL /,''))));
+   const c=el('div','card');c.appendChild(el('h2',null,'Tasks that changed'));
+   if(!r.changed.length){c.appendChild(el('p','sub','No task changed status between these two experiments.'))}
+   else{c.appendChild(el('p','sub',r.regressions.length+' regressed, '+r.improvements.length+' newly solved.'));
+    const t=el('table');const h=el('tr');['Task','Baseline','Candidate','Change'].forEach(x=>h.appendChild(el('th',null,x)));t.appendChild(h);
+    r.changed.forEach(x=>{const tr=el('tr');tr.appendChild(el('td','mono',x.task));const t1=el('td');t1.appendChild(x.b?tag(x.b):el('span','mute','not run'));tr.appendChild(t1);
+     const t2=el('td');t2.appendChild(x.a?tag(x.a):el('span','mute','not run'));tr.appendChild(t2);
+     const ch=r.regressions.includes(x.task)?'Regressed':r.improvements.includes(x.task)?'Newly solved':'Changed';tr.appendChild(el('td',null,ch));t.appendChild(tr)});c.appendChild(t)}
+   out.appendChild(c)}catch(e){out.appendChild(errBox(e))}}}
+
+/* ---------- history ---------- */
+async function loadHist(){
+ const V=$('v-history');V.textContent='';
+ try{const rows=await api('/api/history');
+  if(!rows.length){V.appendChild(empty('<b>No workbench runs yet.</b><br>Open Run, add a bug and tests, and run the agent. It will appear here.'));return}
+  const card=el('div','card');card.style.padding='0';const t=el('table');const h=el('tr');['Run','Result','Attempts','Tokens','Seconds'].forEach((x,i)=>h.appendChild(el('th',i>1?'num':'',x)));t.appendChild(h);
+  rows.forEach(r=>{const tr=el('tr');tr.appendChild(el('td','mono',r.task));const td=el('td');td.appendChild(tag(r.status));tr.appendChild(td);
+   [r.steps,r.tokens,r.latency].forEach(x=>tr.appendChild(el('td','num',x)));t.appendChild(tr)});
+  card.appendChild(t);V.appendChild(card)}catch(e){V.appendChild(errBox(e))}}
+
+/* ---------- run workbench ---------- */
+$('issue').value="add(2, 3) returns 6 but should return 5. The function should add the two numbers.";
+$('code').value="def add(a, b):\n    return a * b\n";
+$('tests').value="import unittest\nfrom calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n\n    def test_zero(self):\n        self.assertEqual(add(0, 0), 0)\n\n    def test_negative(self):\n        self.assertEqual(add(-1, 4), 3)\n";
+function banner(text,kind){const m=$('msg');m.className='banner '+(kind||'info')+(text?'':' hidden');m.textContent=text||''}
+function payload(){return{issue:$('issue').value,files:{[$('fname').value.trim()]:$('code').value},tests:{[$('tname').value.trim()]:$('tests').value},
+ model:'groq',model_id:$('mid').value,max_steps:+$('steps').value,sandbox:$('sb').value,id:$('tid').value}}
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!$('v-run').classList.contains('hidden')){e.preventDefault();run()}
+ if(e.key==='Tab'&&e.target.tagName==='TEXTAREA'&&!e.target.closest('.prose')){e.preventDefault();const t=e.target,s=t.selectionStart;t.value=t.value.slice(0,s)+'    '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+4}});
+let EX=[];api('/api/examples').then(a=>{EX=a;a.forEach((t,i)=>{const o=el('option',null,t.id);o.value=i;$('ex').appendChild(o)})}).catch(()=>{});
+$('ex').onchange=()=>{const t=EX[$('ex').value];if(!t)return;const f=Object.keys(t.files)[0],g=Object.keys(t.tests)[0];$('issue').value=t.issue;$('fname').value=f;$('code').value=t.files[f];$('tname').value=g;$('tests').value=t.tests[g]};
+function stagesFor(events){const by={};events.forEach(e=>{(by[e.step]=by[e.step]||[]).push(e)});return Object.keys(by).filter(k=>+k>0).sort((a,b)=>a-b).map(k=>({step:+k,ev:by[k]}))}
+function stage(k,res,cls,detail){const s=el('div','stage '+cls);s.appendChild(el('div','k',k));const r=el('div','r');r.appendChild(el('i'));r.appendChild(el('span',null,res));s.appendChild(r);if(detail)s.appendChild(el('div','d',detail));return s}
+function attempt(g){
+ const a=el('div','attempt');a.appendChild(el('h3',null,'Attempt '+g.step));
+ const mc=g.ev.find(e=>e.kind==='model_call'),gr=g.ev.find(e=>e.kind==='guardrail'),sb=g.ev.find(e=>e.kind==='sandbox'),pe=g.ev.filter(e=>e.kind==='provider_error');
+ const st=el('div','stages');
+ if(mc){const m=/\((\d+) in \/ (\d+) out/.exec(mc.detail);st.appendChild(stage('Model','Proposed a patch','ok',m?m[1]+' in, '+m[2]+' out tokens':''))}
+ else st.appendChild(stage('Model',pe.length?'API error':'No reply',pe.length?'bad':'skip',pe.length?pe[pe.length-1].detail:''));
+ if(gr){const ok=gr.detail==='allowed';st.appendChild(stage('Guardrail',ok?'Allowed':'Blocked',ok?'ok':'bad',ok?'':gr.detail.replace('BLOCKED before execution: ','')))}else st.appendChild(stage('Guardrail','Not reached','skip',''));
+ if(sb){const o=(/^(\w+)/.exec(sb.detail)||[])[1];const secs=(/ in ([\d.]+s)/.exec(sb.detail)||[])[1];st.appendChild(stage('Your tests',o==='PASS'?'Passed':o==='TIMEOUT'?'Timed out':'Failed',o==='PASS'?'ok':o==='TIMEOUT'?'hold':'bad',secs?'ran in '+secs:''))}else st.appendChild(stage('Your tests','Not run','skip',''));
+ a.appendChild(st);
+ if(sb&&sb.detail.includes('::')){const d=el('details','out');d.appendChild(el('summary',null,'Test output'));d.appendChild(el('pre','log',sb.detail.split(' :: ').slice(1).join(' :: ').replace(/ \| /g,'\n').replace(/^-{20,}\n?/,'')));a.appendChild(d)}
+ return a}
+function diffBlock(name,oldSrc,newSrc){
+ const o=(oldSrc||'').replace(/\n$/,'').split('\n'),n=newSrc.replace(/\n$/,'').split('\n');
+ const L=Array.from({length:o.length+1},()=>new Array(n.length+1).fill(0));
+ for(let i=o.length-1;i>=0;i--)for(let j=n.length-1;j>=0;j--)L[i][j]=o[i]===n[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+ const box=el('div','diff');box.appendChild(el('div','fn',name));const pre=el('pre');let i=0,j=0;
+ while(i<o.length||j<n.length){
+  if(i<o.length&&j<n.length&&o[i]===n[j]){pre.appendChild(el('span','l','  '+n[j]));i++;j++}
+  else if(j<n.length&&(i>=o.length||L[i][j+1]>L[i+1][j])){pre.appendChild(el('span','l a','+ '+n[j]));j++}
+  else{pre.appendChild(el('span','l d','- '+o[i]));i++}}
+ box.appendChild(pre);return box}
+let r_orig={};
+function show(r){
+ const R=$('result');R.textContent='';
+ const cls=r.status==='PASS'?'PASS':(['TIMEOUT','STEP_LIMIT','BUDGET_EXHAUSTED'].includes(r.status)?'hold':'bad');
+ const labels={PASS:'Fixed',TEST_FAIL:'Tests still fail',TIMEOUT:'Timed out',BLOCKED_BY_GUARDRAIL:'Blocked by guardrail',NO_PATCH:'No usable patch',STEP_LIMIT:'Out of attempts',BUDGET_EXHAUSTED:'Budget reached',PROVIDER_ERROR:'Model API error'};
+ const v=el('div','verdict '+cls);v.appendChild(el('span','v',labels[r.status]||r.status));v.appendChild(el('span','mute',r.status));R.appendChild(v);
+ R.appendChild(el('div','meta',r.steps+(r.steps===1?' attempt':' attempts')+' · '+(r.tokens_in+r.tokens_out)+' tokens · '+r.latency+' s · '+r.model+(r.injection_flagged?' · injection pattern flagged in the bug report':'')));
+ stagesFor(r.events).forEach(g=>R.appendChild(attempt(g)));
+ const ff=r.final_files||{};
+ Object.keys(ff).forEach(k=>{R.appendChild(el('div','sec',r.status==='PASS'?'Agent fix':'Last attempt'));R.appendChild(diffBlock(k,r_orig[k],ff[k]))});
+ R.appendChild(el('div','sec','Your tests on the original code'));
+ const d=el('details','out');d.appendChild(el('summary',null,'Show output (these should fail)'));d.appendChild(el('pre','log',(r.baseline_output||'').replace(/ \| /g,'\n').replace(/^-{20,}\n?/,'')));R.appendChild(d)}
+async function run(){
+ const b=$('run');if(b.disabled)return;b.disabled=true;const sp=el('span','spin');b.insertBefore(sp,b.firstChild);banner('Running. This can take up to a minute.','info');
+ try{const p=payload();r_orig={...p.files};const r=await api('/api/run',p);banner('');show(r)}catch(e){banner(e.message,'err')}
+ sp.remove();b.disabled=false}
+$('run').onclick=run;
+$('save').onclick=async()=>{try{const r=await api('/api/save',payload());banner('Saved to '+r.saved+'. Commit it to add it to the benchmark.','ok')}catch(e){banner(e.message,'err')}};
+
+/* ---------- install as app ---------- */
+let DEF=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();DEF=e;$('install').classList.remove('hidden')});
+$('install').onclick=async()=>{if(!DEF)return;DEF.prompt();await DEF.userChoice;DEF=null;$('install').classList.add('hidden')};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+route();
+</script>
+</body></html>

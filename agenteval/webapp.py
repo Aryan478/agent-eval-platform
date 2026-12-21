@@ -20,6 +20,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .agent import AgentConfig, run_task
 from .providers import make_provider
 from .sandbox import make_sandbox, DockerSandbox
+from urllib.parse import urlparse, parse_qs
+
+from .gate import decide
+from .metrics import summarize
 from .store import Store
 from .tasks import load_tasks
 from .agent import _write_tree
@@ -58,7 +62,9 @@ def _tests_on(files, tests, sandbox):
 
 class App:
     def __init__(self, db, tasks_dir):
-        self.store = Store(db)
+        self.results = Store(db)                       # experiments made with the CLI
+        base = db[:-3] if db.endswith(".db") else db
+        self.store = Store(base + ".web.db")           # runs made in the workbench
         self.tasks_dir = tasks_dir
         self.exp = "web"
         if self.exp not in [e["name"] for e in self.store.experiments()]:
@@ -67,6 +73,57 @@ class App:
     def status(self):
         return {"key_set": bool(os.environ.get("GROQ_API_KEY")),
                 "docker": DockerSandbox.available()}
+
+    def overview(self):
+        out = []
+        for e in self.results.experiments():
+            sm = summarize(self.results.runs(e["name"]))
+            if not sm["n"]:
+                continue
+            sm.pop("task_status", None)
+            out.append(dict(sm, name=e["name"], model=e["model"], sandbox=e["sandbox"],
+                            created=e["created"]))
+        return out
+
+    def experiment(self, name):
+        runs = self.results.runs(name)
+        if not runs:
+            raise ValueError(f"no experiment named '{name}'")
+        return [{"task": r["task"], "status": r["status"], "steps": r["steps"],
+                 "tokens": r["tokens_in"] + r["tokens_out"], "latency": round(r["latency"], 1)}
+                for r in runs]
+
+    def compare(self, a, b, max_drop=0.0):
+        ra, rb = self.results.runs(a), self.results.runs(b)
+        if not ra or not rb:
+            raise ValueError("pick two experiments that both have runs")
+        sa, sb = summarize(ra), summarize(rb)
+        d = decide(a, sa, b, sb, max_drop=max_drop)
+        changed = [{"task": t, "a": sa["task_status"].get(t), "b": sb["task_status"].get(t)}
+                   for t in sorted(set(sa["task_status"]) | set(sb["task_status"]))
+                   if sa["task_status"].get(t) != sb["task_status"].get(t)]
+        for x in (sa, sb):
+            x.pop("task_status", None)
+        return {"ok": d.ok, "lines": d.lines, "regressions": d.regressions,
+                "improvements": d.improvements, "changed": changed, "a": sa, "b": sb}
+
+    def task_library(self):
+        ts = load_tasks(self.tasks_dir if self.tasks_dir and os.path.isdir(self.tasks_dir) else None)
+        status = {}
+        for e in self.results.experiments():
+            for r in self.results.runs(e["name"]):
+                status.setdefault(r["task"], []).append(r["status"] == "PASS")
+        return [{"id": t["id"], "category": t.get("category", "core"),
+                 "difficulty": t.get("difficulty", "unknown"), "issue": t["issue"],
+                 "files": t["files"], "tests": t["tests"],
+                 "passed": sum(status.get(t["id"], [])), "attempted": len(status.get(t["id"], []))}
+                for t in ts]
+
+    def history(self, limit=30):
+        rows = sorted(self.store.runs(self.exp), key=lambda r: r["id"], reverse=True)[:limit]
+        return [{"task": r["task"], "status": r["status"], "steps": r["steps"],
+                 "tokens": r["tokens_in"] + r["tokens_out"], "latency": round(r["latency"], 1)}
+                for r in rows]
 
     def examples(self):
         ts = load_tasks(self.tasks_dir if self.tasks_dir and os.path.isdir(self.tasks_dir) else None)
@@ -154,14 +211,49 @@ def make_handler(app):
             self.wfile.write(data)
 
         def do_GET(self):
-            if self.path in ("/", "/index.html"):
-                self._send(200, PAGE.encode(), "text/html; charset=utf-8")
+            built = static_file(self.path) if not self.path.startswith("/api/") else None
+            if built and self.path not in ("/manifest.webmanifest", "/icon.svg", "/sw.js"):
+                self._send(200, built[0], built[1])
+            elif self.path in ("/", "/index.html"):
+                self._send(200, load_page().encode(), "text/html; charset=utf-8")
             elif self.path == "/api/status":
                 self._send(200, app.status())
+            elif self.path.startswith("/api/") and self.path not in (
+                    "/api/status", "/api/examples"):
+                self._get_api()
+            elif self.path == "/manifest.webmanifest":
+                self._send(200, MANIFEST.encode(), "application/manifest+json")
+            elif self.path == "/icon.svg":
+                self._send(200, ICON.encode(), "image/svg+xml")
+            elif self.path == "/sw.js":
+                self._send(200, SW.encode(), "text/javascript")
             elif self.path == "/api/examples":
                 self._send(200, app.examples())
             else:
                 self._send(404, {"error": "not found"})
+
+        def _get_api(self):
+            try:
+                u = urlparse(self.path)
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                if u.path == "/api/history":
+                    out = app.history()
+                elif u.path == "/api/overview":
+                    out = app.overview()
+                elif u.path == "/api/experiment":
+                    out = app.experiment(q.get("name", ""))
+                elif u.path == "/api/compare":
+                    out = app.compare(q.get("a", ""), q.get("b", ""),
+                                      float(q.get("max_drop", 0) or 0))
+                elif u.path == "/api/tasks":
+                    out = app.task_library()
+                else:
+                    return self._send(404, {"error": "not found"})
+                self._send(200, out)
+            except (ValueError, KeyError) as e:
+                self._send(400, {"error": str(e)})
+            except Exception as e:
+                self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
         def do_POST(self):
             try:
@@ -193,85 +285,33 @@ def serve(db, tasks_dir, port=8000, host="127.0.0.1"):
         print("\nstopped")
 
 
-PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>agenteval: run the bug-fix agent</title>
-<style>
-*{box-sizing:border-box}body{font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f6f7f9;color:#1c2330}
-header{background:#1c2330;color:#fff;padding:14px 24px}header h1{margin:0;font-size:18px}header p{margin:2px 0 0;color:#aab4c5;font-size:13px}
-main{max-width:1100px;margin:0 auto;padding:20px;display:grid;gap:16px}
-.card{background:#fff;border:1px solid #dde2ea;border-radius:10px;padding:16px}
-.card h2{margin:0 0 4px;font-size:15px}.hint{color:#5d6b82;font-size:13px;margin:0 0 8px}
-textarea,input,select{width:100%;font:13px/1.45 ui-monospace,Consolas,monospace;padding:8px;border:1px solid #c6cedb;border-radius:6px;background:#fbfcfd}
-textarea{min-height:150px;resize:vertical}.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.row3{display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:12px}label{font-size:12px;color:#5d6b82;display:block;margin-bottom:3px}
-button{font:600 14px system-ui;padding:9px 16px;border:0;border-radius:7px;cursor:pointer;background:#2457d6;color:#fff}
-button.sec{background:#e8ecf3;color:#1c2330}button:disabled{opacity:.5;cursor:wait}
-.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-weight:700;font-size:13px}
-.PASS{background:#d7f3df;color:#14602b}.bad{background:#fde0df;color:#8e1b17}.warn{background:#fff1cc;color:#7a5200}
-.ev{border-left:3px solid #c6cedb;padding:4px 10px;margin:4px 0;font:12.5px ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
-.ev.guardrail{border-color:#e08a00}.ev.test{border-color:#2457d6}.ev.pass{border-color:#1f9d4a}
-#msg{padding:10px 12px;border-radius:8px;display:none}pre{white-space:pre-wrap;background:#f1f3f7;padding:8px;border-radius:6px;font-size:12px}
-@media(max-width:800px){.row,.row3{grid-template-columns:1fr}}
-</style></head><body>
-<header><h1>agenteval: bug-fix agent</h1><p>Paste a bug and your test cases. The agent tries to fix the code; your tests decide pass or fail.</p></header>
-<main>
-<div class="card"><h2>0. Start from an example (optional)</h2>
-<p class="hint">Loads one of the 30 benchmark tasks into the boxes below.</p>
-<select id="ex"><option value="">choose an example task...</option></select></div>
+MANIFEST = json.dumps({
+    "name": "agenteval workbench", "short_name": "agenteval", "start_url": "/",
+    "display": "standalone", "background_color": "#16202c", "theme_color": "#16202c",
+    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]})
+ICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" '
+        'rx="14" fill="#16202c"/><path d="M16 34l10 10 22-24" fill="none" stroke="#7f8dff" '
+        'stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+SW = "self.addEventListener('fetch', function(e) {});"
+UI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui.html")
 
-<div class="card"><h2>1. Bug report (the prompt the agent reads)</h2>
-<p class="hint">Plain English: what is wrong, with an example input and the output you expect.</p>
-<textarea id="issue" placeholder="add(2, 3) returns 6 but should return 5."></textarea></div>
 
-<div class="row">
-<div class="card"><h2>2. Buggy code</h2><p class="hint">File name, then the code.</p>
-<input id="fname" value="calc.py"><br><br>
-<textarea id="code" placeholder="def add(a, b):&#10;    return a * b"></textarea></div>
-<div class="card"><h2>3. Your test cases (hidden from the agent)</h2><p class="hint">File name must start with tests/. They must FAIL on the buggy code.</p>
-<input id="tname" value="tests/test_calc.py"><br><br>
-<textarea id="tests" placeholder="import unittest&#10;from calc import add&#10;&#10;class T(unittest.TestCase):&#10;    def test_add(self):&#10;        self.assertEqual(add(2, 3), 5)"></textarea></div>
-</div>
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
+        ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png",
+        ".ico": "image/x-icon", ".map": "application/json"}
 
-<div class="card"><h2>4. Model and run</h2>
-<div class="row3">
-<div><label>Provider</label><select id="model"><option value="groq">Groq (free tier)</option></select></div>
-<div><label>Groq model id</label><input id="mid" value="openai/gpt-oss-120b"></div>
-<div><label>Max attempts</label><input id="steps" type="number" min="1" max="6" value="3"></div>
-<div><label>Sandbox</label><select id="sb"><option value="subprocess">subprocess</option><option value="docker">docker (safer)</option></select></div>
-</div><p class="hint" id="st"></p>
-<button id="run">Run the agent</button> <button class="sec" id="save">Save as benchmark task</button>
-<input id="tid" placeholder="task id for saving, e.g. my-add-bug" style="width:260px;margin-left:8px">
-<div id="msg"></div></div>
 
-<div class="card" id="out" style="display:none"><h2>Result</h2><div id="res"></div></div>
-</main>
-<script>
-const $=id=>document.getElementById(id);
-function msg(t,cls){const m=$('msg');m.style.display=t?'block':'none';m.className=cls||'';m.textContent=t||''}
-function body(){return{issue:$('issue').value,files:{[$('fname').value]:$('code').value},
- tests:{[$('tname').value]:$('tests').value},model:$('model').value,model_id:$('mid').value,
- max_steps:+$('steps').value,sandbox:$('sb').value,id:$('tid').value}}
-async function post(u,b){const r=await fetch(u,{method:'POST',body:JSON.stringify(b)});const j=await r.json();
- if(!r.ok)throw new Error(j.error||'error');return j}
-fetch('/api/status').then(r=>r.json()).then(s=>{
- $('st').textContent=(s.key_set?'Groq key found on the server. ':'No GROQ_API_KEY on the server: set it and restart before running. ')+(s.docker?'Docker available.':'Docker not available (use subprocess).')});
-let EX=[];fetch('/api/examples').then(r=>r.json()).then(a=>{EX=a;a.forEach((t,i)=>{const o=document.createElement('option');o.value=i;o.textContent=t.id;$('ex').appendChild(o)})});
-$('ex').onchange=()=>{const t=EX[$('ex').value];if(!t)return;
- const f=Object.keys(t.files)[0],g=Object.keys(t.tests)[0];
- $('issue').value=t.issue;$('fname').value=f;$('code').value=t.files[f];$('tname').value=g;$('tests').value=t.tests[g]};
-$('run').onclick=async()=>{$('run').disabled=true;msg('Running. This can take up to a minute...','warn');$('out').style.display='none';
- try{const r=await post('/api/run',body());msg('');show(r)}catch(e){msg(e.message,'bad')}$('run').disabled=false};
-$('save').onclick=async()=>{try{const r=await post('/api/save',body());msg('Saved to '+r.saved,'PASS')}catch(e){msg(e.message,'bad')}};
-function show(r){const o=$('res');o.textContent='';const b=document.createElement('span');
- b.className='badge '+(r.status==='PASS'?'PASS':'bad');b.textContent=r.status;o.appendChild(b);
- const s=document.createElement('span');s.textContent='  '+r.steps+' step(s), '+(r.tokens_in+r.tokens_out)+' tokens, '+r.latency+'s, '+r.model+(r.injection_flagged?'  (injection pattern flagged)':'');o.appendChild(s);
- const h=document.createElement('h2');h.textContent='Trace';h.style.marginTop='14px';o.appendChild(h);
- r.events.forEach(e=>{const d=document.createElement('div');let c='ev';
-  if(e.kind==='guardrail')c+=' guardrail';else if(/test|sandbox/.test(e.kind))c+=' test';else if(/pass/.test(e.kind))c+=' pass';
-  d.className=c;d.textContent='step '+e.step+'  '+e.kind+': '+e.detail;o.appendChild(d)});
- const ff=r.final_files||{};Object.keys(ff).forEach(k=>{const hh=document.createElement('h2');hh.textContent='Agent code: '+k+(r.status==='PASS'?' (passes your tests)':' (last attempt)');hh.style.marginTop='14px';o.appendChild(hh);const pp=document.createElement('pre');pp.textContent=ff[k];o.appendChild(pp)});
- const h2=document.createElement('h2');h2.textContent='Your tests on the original buggy code';h2.style.marginTop='14px';o.appendChild(h2);
- const p=document.createElement('pre');p.textContent=r.baseline_output;o.appendChild(p);$('out').style.display='block'}
-</script></body></html>
-"""
+def static_file(url_path):
+    """Return (bytes, mime) for a file in the built frontend, or None. Blocks path escapes."""
+    rel = url_path.split("?", 1)[0].lstrip("/") or "index.html"
+    full = os.path.realpath(os.path.join(STATIC_DIR, rel))
+    if not full.startswith(os.path.realpath(STATIC_DIR) + os.sep) or not os.path.isfile(full):
+        return None
+    with open(full, "rb") as f:
+        return f.read(), MIME.get(os.path.splitext(full)[1], "application/octet-stream")
+
+
+def load_page():
+    with open(UI_PATH, encoding="utf-8") as f:
+        return f.read()

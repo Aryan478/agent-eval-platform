@@ -18,27 +18,6 @@ trace every step, and block a change in CI when quality drops.
 
 Real-model results, failure analysis and limits are in [WRITEUP.md](WRITEUP.md). Short version: strong models hit a ceiling on this 30-task benchmark; test feedback lifted a 27B model from 26/30 to 29/30 (not statistically significant); a 7B model gained nothing.
 
-## Web UI
-
-Run the agent from a browser instead of the terminal:
-
-```
-export GROQ_API_KEY=...            # free key from console.groq.com
-python3 -m agenteval --tasks-dir extra_tasks serve
-```
-
-Open http://127.0.0.1:8000. Paste the bug report (the prompt), the buggy code and your test
-cases, pick a Groq model, press **Run**. You get the status, the full trace and the agent's fixed
-code. **Save as benchmark task** writes your case into `extra_tasks/` so the CI picks it up.
-Your tests must fail on the buggy code first. The server listens on 127.0.0.1 only and the key
-stays on the server. Use the docker sandbox for code you did not write.
-
-## Check that everything works (no API key)
-
-```bash
-python3 scripts/selftest.py
-```
-
 ## Quick start (no API key, no installs)
 
 ```bash
@@ -174,3 +153,33 @@ agenteval/  builtin_tasks, tasks, guardrail, sandbox, providers, agent, runner,
 tests/      66 unit and integration tests
 baselines/  committed baseline for the CI gate
 ```
+## Frontend
+
+The web UI is a React + TypeScript app (Vite) in `web/`. The built files are committed in
+`agenteval/static/`, so `python3 -m agenteval serve` works without Node. To change the UI:
+
+```
+cd web
+npm install
+npm run dev      # hot reload on http://localhost:5173, API proxied to `serve` on port 8000
+npm run build    # typechecks, then writes agenteval/static/
+```
+
+If `agenteval/static/` is missing, the server falls back to the single-file page `agenteval/ui.html`.
+
+## Web UI
+
+Run the agent from a browser instead of the terminal:
+
+```
+export GROQ_API_KEY=...            # free key from console.groq.com
+python3 -m agenteval --tasks-dir extra_tasks serve
+```
+
+Open http://127.0.0.1:8000. The app has five screens: **Overview** (pass rates with confidence intervals, why runs failed, per-task results), **Tasks** (the benchmark library), **Run** (your own bug and tests), **Compare** (the regression gate) and **History**. It can be installed from the browser as a desktop app. In **Run**, paste the bug report (the prompt), the buggy code and your test
+cases, pick a Groq model, press **Run**. You get the status, the full trace (guardrail
+decision, sandbox output for each attempt) and the agent's fixed code. **Save as benchmark task**
+writes your case into `extra_tasks/` so the CI picks it up. Your tests must fail on the buggy
+code first, otherwise there is no bug to fix. The server listens on 127.0.0.1 only and the key
+stays on the server. Use the docker sandbox when you run code you did not write.
+

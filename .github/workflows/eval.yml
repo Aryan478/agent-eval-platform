@@ -11,7 +11,24 @@ on:
         required: false
 
 jobs:
+  frontend:
+    # Typechecks and builds the React app in web/.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
   pipeline:
+    # Offline check of the pipeline itself. Uses the scripted provider,
+    # so it needs no API key and costs nothing.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +58,8 @@ jobs:
             gate.txt
 
   real-model:
+    # Manual job. Needs a repo secret named GROQ_API_KEY.
+    # Run it from the Actions tab: Run workflow, then type a model id.
     if: github.event_name == 'workflow_dispatch' && inputs.model_id != ''
     runs-on: ubuntu-latest
     steps:

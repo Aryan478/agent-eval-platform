@@ -26,6 +26,20 @@ jobs:
       - run: npm run build
         working-directory: web
 
+  image:
+    # Builds the Docker image and checks the container starts read-only and answers /healthz.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t agenteval:ci .
+      - name: Start the container and check it
+        run: |
+          docker run -d --name ae -p 8000:8000 agenteval:ci
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/api/status | grep '"read_only": true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/api/run -d '{}')" = "403"
+          docker logs ae
+
   pipeline:
     # Offline check of the pipeline itself. Uses the scripted provider,
     # so it needs no API key and costs nothing.

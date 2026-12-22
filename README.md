@@ -153,6 +153,12 @@ agenteval/  builtin_tasks, tasks, guardrail, sandbox, providers, agent, runner,
 tests/      66 unit and integration tests
 baselines/  committed baseline for the CI gate
 ```
+## Deploy
+
+A read-only demo can run in Docker (`docker build -t agenteval . && docker run -p 8000:8000 agenteval`)
+and be deployed to AWS from GitHub Actions. See [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md).
+`serve --read-only` disables the Run screen, and `--token` protects the whole server.
+
 ## Frontend
 
 The web UI is a React + TypeScript app (Vite) in `web/`. The built files are committed in

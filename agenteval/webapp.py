@@ -8,6 +8,7 @@ The API key is read from the server's environment, never from the browser.
 Binds to 127.0.0.1 only. Submitted code is executed (in the sandbox you choose),
 so only run code you trust.
 """
+import hmac
 import json
 import os
 import re
@@ -60,8 +61,29 @@ def _tests_on(files, tests, sandbox):
         shutil.rmtree(wd, ignore_errors=True)
 
 
+def auth_decision(token, path, cookie_header):
+    """Decide how to treat a request when an access token is configured.
+
+    Returns ("ok", path), ("set_cookie", clean_path) or ("deny", path).
+    The token may arrive as ?token=... (once, then it becomes a cookie) or in the cookie.
+    """
+    if not token:
+        return "ok", path
+    u = urlparse(path)
+    given = parse_qs(u.query).get("token", [""])[0]
+    if given and hmac.compare_digest(given, token):
+        return "set_cookie", u.path or "/"
+    for part in (cookie_header or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == "agenteval_token" and v and hmac.compare_digest(v, token):
+            return "ok", path
+    return "deny", path
+
+
 class App:
-    def __init__(self, db, tasks_dir):
+    def __init__(self, db, tasks_dir, read_only=False, token=None):
+        self.read_only = read_only
+        self.token = token
         self.results = Store(db)                       # experiments made with the CLI
         base = db[:-3] if db.endswith(".db") else db
         self.store = Store(base + ".web.db")           # runs made in the workbench
@@ -72,7 +94,7 @@ class App:
 
     def status(self):
         return {"key_set": bool(os.environ.get("GROQ_API_KEY")),
-                "docker": DockerSandbox.available()}
+                "docker": DockerSandbox.available(), "read_only": self.read_only}
 
     def overview(self):
         out = []
@@ -131,6 +153,8 @@ class App:
                 for t in ts]
 
     def run(self, body):
+        if self.read_only:
+            raise PermissionError("This server is read-only: running the agent is disabled here.")
         issue = str(body.get("issue", "")).strip()
         if len(issue) < 10:
             raise ValueError("bug report is too short")
@@ -175,6 +199,8 @@ class App:
                 "final_files": res.final_files}
 
     def save_task(self, body):
+        if self.read_only:
+            raise PermissionError("This server is read-only: saving tasks is disabled here.")
         tid = str(body.get("id", "")).strip().lower()
         if not SAFE_ID.match(tid):
             raise ValueError("task id: 2-41 chars, lowercase letters, digits and dashes")
@@ -210,7 +236,29 @@ def make_handler(app):
             self.end_headers()
             self.wfile.write(data)
 
+        def _gate(self):
+            """Return True if the request may proceed; otherwise a response was already sent."""
+            if self.path == "/healthz":
+                self._send(200, {"ok": True})
+                return False
+            what, clean = auth_decision(app.token, self.path, self.headers.get("Cookie"))
+            if what == "ok":
+                return True
+            if what == "set_cookie":
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"agenteval_token={app.token}; HttpOnly; "
+                                               "SameSite=Strict; Path=/; Max-Age=2592000")
+                self.send_header("Location", clean)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return False
+            self._send(401, b"Unauthorized. Open this server with ?token=YOUR_TOKEN once.",
+                       "text/plain; charset=utf-8")
+            return False
+
         def do_GET(self):
+            if not self._gate():
+                return
             built = static_file(self.path) if not self.path.startswith("/api/") else None
             if built and self.path not in ("/manifest.webmanifest", "/icon.svg", "/sw.js"):
                 self._send(200, built[0], built[1])
@@ -256,6 +304,8 @@ def make_handler(app):
                 self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
         def do_POST(self):
+            if not self._gate():
+                return
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 if n > MAX_BODY:
@@ -267,6 +317,8 @@ def make_handler(app):
                     self._send(200, app.save_task(body))
                 else:
                     self._send(404, {"error": "not found"})
+            except PermissionError as e:
+                self._send(403, {"error": str(e)})
             except (ValueError, KeyError, TypeError, RuntimeError) as e:
                 self._send(400, {"error": str(e)})
             except Exception as e:                      # keep the server alive
@@ -274,11 +326,17 @@ def make_handler(app):
     return H
 
 
-def serve(db, tasks_dir, port=8000, host="127.0.0.1"):
-    app = App(db, tasks_dir)
+def serve(db, tasks_dir, port=8000, host="127.0.0.1", read_only=False, token=None):
+    public = host not in ("127.0.0.1", "localhost", "::1")
+    if public and not read_only and not token:
+        raise SystemExit("error: refusing to listen on a public address while running the agent is "
+                         "enabled and no access token is set. The Run screen executes submitted "
+                         "code. Add --read-only, or set --token / AGENTEVAL_TOKEN.")
+    app = App(db, tasks_dir, read_only=read_only, token=token)
     srv = ThreadingHTTPServer((host, port), make_handler(app))
     print(f"agenteval web UI on http://{host}:{port}  (Ctrl+C to stop)")
-    print("key set:", app.status()["key_set"], "| docker:", app.status()["docker"])
+    print("key set:", app.status()["key_set"], "| docker:", app.status()["docker"],
+          "| read-only:", read_only, "| token required:", bool(token))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

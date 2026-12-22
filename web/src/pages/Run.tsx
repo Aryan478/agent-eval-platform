@@ -3,7 +3,7 @@ import { get, post } from "../api";
 import { Attempt, groupBySteps } from "../components/Attempt";
 import { Diff } from "../components/Diff";
 import { Empty } from "../components/Ui";
-import type { Form, RunResult, TaskInfo } from "../types";
+import type { Form, RunResult, ServerStatus, TaskInfo } from "../types";
 
 const LABEL: Record<string, string> = {
   PASS: "Fixed", TEST_FAIL: "Tests still fail", TIMEOUT: "Timed out", BLOCKED_BY_GUARDRAIL: "Blocked by guardrail",
@@ -36,12 +36,16 @@ function Result({ r, original }: { r: RunResult; original: Record<string, string
 
 export default function Run({ form, setForm }: { form: Form; setForm: (p: Partial<Form>) => void }) {
   const [examples, setExamples] = useState<TaskInfo[]>([]);
+  const [readOnly, setReadOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "info" | "err" | "ok"; text: string } | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [original, setOriginal] = useState<Record<string, string>>({});
 
-  useEffect(() => { get<TaskInfo[]>("/api/tasks").then(setExamples).catch(() => undefined); }, []);
+  useEffect(() => {
+    get<TaskInfo[]>("/api/tasks").then(setExamples).catch(() => undefined);
+    get<ServerStatus>("/api/status").then((s) => setReadOnly(s.read_only)).catch(() => undefined);
+  }, []);
 
   const body = useMemo(() => ({
     issue: form.issue, files: { [form.fname.trim()]: form.code }, tests: { [form.tname.trim()]: form.tests },
@@ -49,7 +53,7 @@ export default function Run({ form, setForm }: { form: Form; setForm: (p: Partia
   }), [form]);
 
   const run = async () => {
-    if (busy) return;
+    if (busy || readOnly) return;
     setBusy(true);
     setMsg({ kind: "info", text: "Running. This can take up to a minute." });
     try {
@@ -117,7 +121,7 @@ export default function Run({ form, setForm }: { form: Form; setForm: (p: Partia
         </div>
         <p className="note">The agent never sees these. They must fail on the buggy code, and file names start with <code>tests/</code>.</p>
         <div className="row">
-          <button className="btn" onClick={save}>Save as benchmark task</button>
+          <button className="btn" disabled={readOnly} onClick={save}>Save as benchmark task</button>
           <input className="inp" style={{ minWidth: 220 }} placeholder="task id, e.g. add-wrong-op" aria-label="Task id for saving"
                  value={form.taskId} onChange={(e) => setForm({ taskId: e.target.value })} />
         </div>
@@ -134,10 +138,15 @@ export default function Run({ form, setForm }: { form: Form; setForm: (p: Partia
             </select></div>
         </div>
         <div className="row" style={{ marginBottom: 16 }}>
-          <button className="btn primary" disabled={busy} onClick={run}>
+          <button className="btn primary" disabled={busy || readOnly} onClick={run}>
             {busy && <span className="spin" />}Run agent <span className="kbd">Ctrl+Enter</span>
           </button>
         </div>
+        {readOnly && (
+          <div className="banner info">
+            This is a read-only demo, so running the agent is disabled here. Clone the repository to run it on your own bug and tests.
+          </div>
+        )}
         {msg && <div className={`banner ${msg.kind}`} role="status">{msg.text}</div>}
         {result ? <Result r={result} original={original} /> : (
           <Empty><b>No run yet.</b><br />Add a bug report and test cases, then run the agent. Each attempt shows what the model proposed, what the guardrail decided, and what your tests said.</Empty>

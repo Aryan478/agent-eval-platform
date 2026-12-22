@@ -99,5 +99,31 @@ class StaticServingTests(unittest.TestCase):
         self.assertIsNone(webapp.static_file("/%2e%2e/webapp.py"))
 
 
+class ReadOnlyAndTokenTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def test_read_only_blocks_run_and_save(self):
+        app = webapp.App(os.path.join(self.tmp, "r.db"), None, read_only=True)
+        with self.assertRaises(PermissionError):
+            app.run(body())
+        with self.assertRaises(PermissionError):
+            app.save_task(body(id="my-task"))
+        self.assertTrue(app.status()["read_only"])
+
+    def test_auth_decision(self):
+        d = webapp.auth_decision
+        self.assertEqual(d(None, "/x", None), ("ok", "/x"))
+        self.assertEqual(d("t", "/x", None)[0], "deny")
+        self.assertEqual(d("t", "/x?token=wrong", None)[0], "deny")
+        self.assertEqual(d("t", "/x?token=t", None), ("set_cookie", "/x"))
+        self.assertEqual(d("t", "/x", "a=b; agenteval_token=t")[0], "ok")
+        self.assertEqual(d("t", "/x", "agenteval_token=nope")[0], "deny")
+
+    def test_refuses_public_bind_with_run_enabled(self):
+        with self.assertRaises(SystemExit):
+            webapp.serve(os.path.join(self.tmp, "r.db"), None, host="0.0.0.0")
+
+
 if __name__ == "__main__":
     unittest.main()

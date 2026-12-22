@@ -53,8 +53,9 @@ export default function Sidebar({ route }: { route: Route }) {
       )}
       {status === null ? dot("", "Checking server") : (
         <>
-          {dot(status.key_set ? "ok" : "bad", status.key_set ? "Groq key found" : "No Groq key")}
-          {dot(status.docker ? "ok" : "no", status.docker ? "Docker available" : "Docker not available")}
+          {status.read_only && dot("no", "Read-only demo")}
+          {!status.read_only && dot(status.key_set ? "ok" : "bad", status.key_set ? "Groq key found" : "No Groq key")}
+          {!status.read_only && dot(status.docker ? "ok" : "no", status.docker ? "Docker available" : "Docker not available")}
         </>
       )}
     </aside>

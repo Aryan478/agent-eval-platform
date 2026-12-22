@@ -13,7 +13,7 @@ export const STATUS_LABEL: Record<string, string> = {
   BUDGET_EXHAUSTED: "Budget reached", PROVIDER_ERROR: "API error",
 };
 
-export interface ServerStatus { key_set: boolean; docker: boolean }
+export interface ServerStatus { key_set: boolean; docker: boolean; read_only: boolean }
 
 export interface ExperimentSummary {
   name: string; model: string; sandbox: string;

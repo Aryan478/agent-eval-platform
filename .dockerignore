@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/__pycache__
+*.pyc
+*.db
+!data/demo.db
+.groqkey
+report.html
+gate.txt
+tests
+docs
+web/tsconfig.tsbuildinfo
+agenteval/static

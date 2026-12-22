@@ -117,7 +117,10 @@ def cmd_run(args):
 
 def cmd_serve(args):
     from .webapp import serve
-    serve(args.db, args.tasks_dir, args.port)
+    import os
+    serve(args.db, args.tasks_dir, args.port, host=args.host,
+          read_only=args.read_only or os.environ.get("AGENTEVAL_READ_ONLY") == "1",
+          token=args.token or os.environ.get("AGENTEVAL_TOKEN") or None)
 
 
 def cmd_list(args):
@@ -206,6 +209,12 @@ def build_parser():
 
     sv = sub.add_parser("serve", help="start the local web UI")
     sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--host", default="127.0.0.1",
+                    help="address to listen on (use 0.0.0.0 inside a container)")
+    sv.add_argument("--read-only", action="store_true",
+                    help="disable running the agent and saving tasks (safe for public demos)")
+    sv.add_argument("--token", default=None,
+                    help="require this access token (or set AGENTEVAL_TOKEN)")
     sv.set_defaults(fn=cmd_serve)
     sub.add_parser("list").set_defaults(fn=cmd_list)
     rp = sub.add_parser("report")
